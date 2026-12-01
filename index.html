@@ -984,14 +984,31 @@
             color: var(--text-primary);
         }
 
-        /* האנימציה שמתרחשת בריחוף */
-        /* רמז "מקש רווח בשביל שינוי" על מתג מעבר למתפלל הבא כשהוא בפוקוס */
-        .jump-toggle-wrap:focus-within .hover-shortcut {
-            opacity: 1;
-            max-width: 200px;
-            margin-right: 6px;
-            padding: 2px 6px;
-        }
+
+/*show clue when focusing the toggle*/
+.jump-toggle-wrap .hover-shortcut {
+    display: block;
+    max-width: none;
+    max-height: 0;
+    margin-bottom: 0;
+    padding: 0 6px;
+    transition: opacity 0.3s ease, max-height 0.3s ease, margin-bottom 0.3s ease, padding 0.3s ease;
+}
+
+.jump-toggle-wrap:focus-within .hover-shortcut {
+    opacity: 1;
+    max-height: 28px;
+    margin-bottom: 4px;
+    padding: 2px 6px;
+}
+
+/* בתוך הבלוק הקיים של @media (max-width: 992px) */
+@media (max-width: 300px) {
+    .keyboard-shortcut,
+    .jump-toggle-wrap .hover-shortcut {
+        display: none !important;
+    }
+}
 
         .custom-tab:hover .hover-shortcut {
             opacity: 1;
@@ -2309,7 +2326,7 @@
                         <button class="btn btn-sm btn-outline-secondary"
                             @click="isAdminPreview ? exitWorshipperPreview() : worshipperLogout()">
                             <i class="fas" :class="isAdminPreview ? 'fa-arrow-right' : 'fa-sign-out-alt'"></i>
-                            <span x-text="isAdminPreview ? 'חזרה לניהול' : 'יציאה'"></span>
+                            <span x-text="isAdminPreview ? 'חזרה לניהול' : 'התנתקות'"></span>
                         </button>
 
                         <!-- ═══ תוספת: קרדיט ופרטים בתחתית מסך המתפלל ═══ -->
@@ -2402,7 +2419,7 @@
             <div class="sidebar-section">
                 <div class="d-flex gap-2 mb-2">
                     <input type="text" id="memberSearch" name="member-search" x-model="memberSearch" class="search-input" autocomplete="off" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')"
-                        placeholder="חיפוש (ESC)" @keydown.escape="memberSearch = ''" @keydown.enter="if(filteredMembers.length === 0 && memberSearch.trim() !== '') {
+                        :placeholder="isShowEscInMobile ? 'חיפוש' : 'חיפוש (ESC)'" @keydown.escape="memberSearch = ''" @keydown.enter="if(filteredMembers.length === 0 && memberSearch.trim() !== '') {
                             nm.name = memberSearch; memberSearch = ''; quickAdd = true;
                             $nextTick(() => $refs.quickAddName.focus());
                         } else if(filteredMembers.length > 0) {
@@ -2998,16 +3015,17 @@
                             </div>
                         </template>
                         <div class="col-md-auto d-flex flex-column align-items-center jump-toggle-wrap">
-                            <label class="small fw-bold mb-1 text-nowrap fs-xs pointer"
-                                @click="jumpToMemberAfterAdd = !jumpToMemberAfterAdd"
-                                :title="jumpToMemberAfterAdd ? 'לאחר הוספה יעבור לחיפוש מתפלל' : 'לאחר הוספה יחזור לשדה מטרה/אופן תשלום'">
-                                מעבר למתפלל הבא <span class="hover-shortcut">מקש רווח בשביל שינוי</span>
-                            </label>
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input pointer" type="checkbox" role="switch"
-                                    x-model="jumpToMemberAfterAdd" id="jumpToMemberToggle">
-                            </div>
-                        </div>
+    <label class="small fw-bold mb-1 text-nowrap fs-xs pointer d-flex flex-column align-items-center"
+        @click="jumpToMemberAfterAdd = !jumpToMemberAfterAdd"
+        :title="jumpToMemberAfterAdd ? 'לאחר הוספה יעבור לחיפוש מתפלל' : 'לאחר הוספה יחזור לשדה מטרה/אופן תשלום'">
+        <span class="hover-shortcut">מקש רווח בשביל שינוי</span>
+        <span>מעבר למתפלל הבא</span>
+    </label>
+    <div class="form-check form-switch mb-0">
+        <input class="form-check-input pointer" type="checkbox" role="switch"
+            x-model="jumpToMemberAfterAdd" id="jumpToMemberToggle">
+    </div>
+</div>
                         <div class="col-md-auto">
                             <button @click="addNewEntry()" class="btn btn-primary btn-sm px-4">
                                 <i class="fas fa-plus me-1"></i>הוסף
@@ -4985,6 +5003,7 @@
                 },
                 _lastAutoOtp: '',
                 debtorsTable: null,
+                isShowEscInMobile: window.innerWidth <= 450,
                 //refresh from db - rotate icon
                 isRefreshing: false,
                 // Reports
@@ -5289,7 +5308,9 @@
                         clearTimeout(_cfgSaveTimer);
                         _cfgSaveTimer = setTimeout(() => this.saveConfigData(), 400);
                     }, {deep: true});
-
+                    window.addEventListener('resize', () => {
+                        this.isShowEscInMobile = window.innerWidth <= 450;
+                    });
                     // הפעלה בעת גלילת החלון
                     window.addEventListener('scroll', () => {
                         // const headerCard = document.querySelector('.worshipper-header-sticky');
