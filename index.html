@@ -544,7 +544,6 @@
             align-items: flex-start;
             justify-content: flex-start;
         }
-
         .page-header.page-header-stacked .page-title {
             margin-bottom: 0.5rem;
         }
@@ -986,6 +985,14 @@
         }
 
         /* האנימציה שמתרחשת בריחוף */
+        /* רמז "מקש רווח בשביל שינוי" על מתג מעבר למתפלל הבא כשהוא בפוקוס */
+        .jump-toggle-wrap:focus-within .hover-shortcut {
+            opacity: 1;
+            max-width: 200px;
+            margin-right: 6px;
+            padding: 2px 6px;
+        }
+
         .custom-tab:hover .hover-shortcut {
             opacity: 1;
             max-width: 80px;
@@ -2076,8 +2083,8 @@
 <body>
 
     <!-- ═══ LOGIN & PUBLIC LANDING SCREEN ═══ -->
-    <div x-show="appReady && !isLoggedIn && !worshipperMode" x-cloak
-        :class="appVisible ? 'app-fade-enter-active' : 'app-fade-enter'">
+    <template x-if="appReady && !isLoggedIn && !worshipperMode">
+    <div :class="appVisible ? 'app-fade-enter-active' : 'app-fade-enter'">
         <div class="login-screen flex-column py-5">
 
             <!-- כרטיס הכניסה הראשי -->
@@ -2119,14 +2126,21 @@
                         <p class="text-center text-muted small">הזן את הקוד בן 6 הספרות שנשלח למספר
                             <strong x-text="worshipperPhone" dir="ltr"></strong>
                         </p>
-                        <input type="text" x-model="otpCode" maxlength="6" class="login-input text-center fw-bold otp"
-                            placeholder="------" dir="ltr" autocomplete="one-time-code" inputmode="numeric" name="otp"
-                            @input="onOtpInput()" @keydown.enter="verifyOtpCode()">
-                        <button @click="verifyOtpCode()" class="btn-primary-custom w-100 justify-content-center inp-lg">
-                            <i class="fas fa-check-circle"></i> אימות ואישור
+                        <form @submit.prevent="verifyOtpCode()" autocomplete="on" class="m-0">
+                            <input type="text" id="otpInput" x-model="otpCode" maxlength="6" inputmode="numeric"
+                                class="login-input text-center fw-bold otp" placeholder="------" dir="ltr"
+                                autocomplete="one-time-code" name="otp" @input="onOtpInput()">
+                            <button type="submit" class="btn-primary-custom w-100 justify-content-center inp-lg">
+                                <i class="fas fa-check-circle"></i> אימות ואישור
+                            </button>
+                        </form>
+                        <button type="button" @click="resendOtpCode()" :disabled="otpResendIn > 0"
+                            class="btn btn-link text-decoration-none w-100 mt-2 small">
+                            <span x-show="otpResendIn > 0" x-text="'שליחה חוזרת בעוד ' + otpResendIn + ' שניות'"></span>
+                            <span x-show="otpResendIn === 0">לא קיבלת קוד? שלח שוב</span>
                         </button>
-                        <button @click="stopWebOtp(); authStep = 'phone'; otpCode = ''"
-                            class="btn btn-link text-decoration-none w-100 mt-2 text-muted small">
+                        <button type="button" @click="stopWebOtp(); authStep = 'phone'; otpCode = ''"
+                            class="btn btn-link text-decoration-none w-100 mt-1 text-muted small">
                             שינוי מספר טלפון
                         </button>
                     </div>
@@ -2150,17 +2164,17 @@
                 </div>
 
                 <!-- לשונית מנהל -->
-                <div x-show="loginTab === 'admin'">
-                    <input type="email" x-model="loginForm.user" class="login-input" placeholder="אימייל"
-                        autocomplete="email" @keydown.enter="$refs.passInput.focus()">
+                <form x-show="loginTab === 'admin'" @submit.prevent="login()" autocomplete="on" class="m-0">
+                    <input type="email" name="username" x-model="loginForm.user" class="login-input" placeholder="אימייל"
+                        autocomplete="username">
 
-                    <input type="password" x-ref="passInput" x-model="loginForm.pass" class="login-input"
-                        placeholder="סיסמה" @keydown.enter="login()">
-                    <button @click="login()" class="btn-primary-custom w-100 justify-content-center inp-lg">
+                    <input type="password" name="password" autocomplete="current-password" x-ref="passInput" x-model="loginForm.pass" class="login-input"
+                        placeholder="סיסמה">
+                    <button type="submit" class="btn-primary-custom w-100 justify-content-center inp-lg">
                         <i class="fas fa-sign-in-alt"></i> כניסה למערכת
                     </button>
                     <div class="mt-2 text-center"><a href="?demo=1">כנס למצב הדגמה</a></div>
-                </div>
+                </form>
             </div>
 
             <!-- ═══ פתרון 2 ו-3: הסבר ציבורי על האפליקציה ומטרתה (מיועד לסורק של גוגל) ═══ -->
@@ -2201,6 +2215,7 @@
             </div>
         </div>
     </div>
+    </template>
 
     <!-- ═══ מסך מתפלל (קריאה בלבד, הנתונים שלו בלבד) ═══ -->
     <div x-show="appReady && worshipperMode" x-cloak :class="appVisible ? 'app-fade-enter-active' : 'app-fade-enter'">
@@ -2386,7 +2401,7 @@
             <!-- Search + Add mitpalelim -->
             <div class="sidebar-section">
                 <div class="d-flex gap-2 mb-2">
-                    <input type="text" id="memberSearch" x-model="memberSearch" class="search-input"
+                    <input type="text" id="memberSearch" name="member-search" x-model="memberSearch" class="search-input" autocomplete="off" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')"
                         placeholder="חיפוש (ESC)" @keydown.escape="memberSearch = ''" @keydown.enter="if(filteredMembers.length === 0 && memberSearch.trim() !== '') {
                             nm.name = memberSearch; memberSearch = ''; quickAdd = true;
                             $nextTick(() => $refs.quickAddName.focus());
@@ -2583,7 +2598,7 @@
 
                 <!-- תזכורת חיבור לגוגל דרייב -->
                 <template
-                    x-if="!window.IS_DEMO && isLoggedIn && !googleDriveConnected && Date.now() > driveBannerHiddenUntil">
+                    x-if="!window.IS_DEMO && isLoggedIn && !googleDriveConnected && driveAutoFailed && Date.now() > driveBannerHiddenUntil">
                     <div class="alert py-2 small mb-3 d-flex align-items-center gap-2 flex-wrap position-relative pb-4"
                         :class="config.googleDrive?.connectedOnce ? 'alert-info' : 'alert-warning'">
                         <button class="alert-x" type="button" @click="dismissDriveBanner()" title="הסתר ל-30 יום"
@@ -2982,11 +2997,11 @@
                                 </select>
                             </div>
                         </template>
-                        <div class="col-md-auto d-flex flex-column align-items-center">
+                        <div class="col-md-auto d-flex flex-column align-items-center jump-toggle-wrap">
                             <label class="small fw-bold mb-1 text-nowrap fs-xs pointer"
                                 @click="jumpToMemberAfterAdd = !jumpToMemberAfterAdd"
                                 :title="jumpToMemberAfterAdd ? 'לאחר הוספה יעבור לחיפוש מתפלל' : 'לאחר הוספה יחזור לשדה מטרה/אופן תשלום'">
-                                מעבר למתפלל הבא
+                                מעבר למתפלל הבא <span class="hover-shortcut">מקש רווח בשביל שינוי</span>
                             </label>
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input pointer" type="checkbox" role="switch"
@@ -4436,70 +4451,38 @@
                             </template>
                             <template x-if="getFundRows('incoming').length > 0">
                                 <div>
-                                    <div class="d-flex justify-content-center mb-2"
-                                        x-show="getFundRows('incoming').length > fundPreviewRows">
-                                        <button type="button" class="btn btn-sm btn-outline-primary"
-                                            @click="toggleFundTable('incoming')">
-                                            <i class="fas"
-                                                :class="fundTables.incoming.expanded ? 'fa-compress-alt' : 'fa-expand-alt'"></i>
-                                            <span
-                                                x-text="fundTables.incoming.expanded
+                                    <div class="d-flex justify-content-center mb-2" x-show="getFundRows('incoming').length > fundPreviewRows">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" @click="toggleFundTable('incoming')">
+                                            <i class="fas" :class="fundTables.incoming.expanded ? 'fa-compress-alt' : 'fa-expand-alt'"></i>
+                                            <span x-text="fundTables.incoming.expanded
                                                         ? 'צמצם טבלה'
                                                         : 'הצג עוד ' + (getFundRows('incoming').length - fundPreviewRows) + ' רשומות'">
                                             </span>
                                         </button>
                                     </div>
 
-                                    <div class="fund-table-wrap" id="fund-wrap-incoming"
-                                        x-init="watchFundTable('incoming', $el)">
+                                    <div class="fund-table-wrap" id="fund-wrap-incoming" x-init="watchFundTable('incoming', $el)">
                                         <table class="ft">
                                             <thead>
                                                 <tr>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('incoming', 'date') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('incoming', 'date')">תאריך <i class="fas"
-                                                            :class="fundSortIcon('incoming', 'date')"></i></th>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('incoming', 'name') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('incoming', 'name')">שם <i class="fas"
-                                                            :class="fundSortIcon('incoming', 'name')"></i></th>
-                                                    <th class="fund-sortable text-center"
-                                                        :class="fundSortActive('incoming', 'amount') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('incoming', 'amount')">סכום <i class="fas"
-                                                            :class="fundSortIcon('incoming', 'amount')"></i></th>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('incoming', 'type') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('incoming', 'type')">סוג פעולה <i
-                                                            class="fas" :class="fundSortIcon('incoming', 'type')"></i>
-                                                    </th>
+                                                    <th class="fund-sortable" :class="fundSortActive('incoming', 'date') ? 'is-sorted' : ''" @click="sortFundTable('incoming', 'date')">תאריך <i class="fas" :class="fundSortIcon('incoming', 'date')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('incoming', 'name') ? 'is-sorted' : ''" @click="sortFundTable('incoming', 'name')">שם <i class="fas" :class="fundSortIcon('incoming', 'name')"></i></th>
+                                                    <th class="fund-sortable text-center" :class="fundSortActive('incoming', 'amount') ? 'is-sorted' : ''" @click="sortFundTable('incoming', 'amount')">סכום <i class="fas" :class="fundSortIcon('incoming', 'amount')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('incoming', 'type') ? 'is-sorted' : ''" @click="sortFundTable('incoming', 'type')">סוג פעולה <i class="fas" :class="fundSortIcon('incoming', 'type')"></i></th>
                                                     <th class="text-center">פעולות</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                <template x-for="(history, idx) in getFundRows('incoming')"
-                                                    :key="history.id">
+                                                <template x-for="(history, idx) in getFundRows('incoming')" :key="history.id">
                                                     <tr :class="fundRowClass('incoming', idx)">
                                                         <td><span x-text="formatDate(history.date)"></span></td>
-                                                        <td><span x-text="history.memberName || 'ללא יוזם'"></span>
-                                                            <div class="fs-sm c-sec" x-show="history.desc"
-                                                                x-text="history.desc"></div>
-                                                        </td>
-                                                        <td :class="fundSignedClass(history.amount)"
-                                                            class="text-center money-ltr fw-semibold"><span
-                                                                x-text="fundSignedText(history.amount)"></span></td>
-                                                        <td class="fw-semibold c-green"><span
-                                                                x-show="history.type === 'commitment'">התחייבות</span><span
-                                                                x-show="history.type === 'addition'">הוספה</span></td>
-                                                        <td class="text-center">
-                                                            <div class="d-flex gap-1 justify-content-center">
-                                                                <button class="btn btn-xs btn-info"
-                                                                    @click="editFundOperation(history.id)"><i
-                                                                        class="fas fa-edit"></i></button>
-                                                                <button class="btn btn-xs btn-danger"
-                                                                    @click="deleteFundOperation(history.id)"><i
-                                                                        class="fas fa-trash"></i></button>
-                                                            </div>
-                                                        </td>
+                                                        <td><span x-text="history.memberName || 'ללא יוזם'"></span><div class="fs-sm c-sec" x-show="history.desc" x-text="history.desc"></div></td>
+                                                        <td :class="fundSignedClass(history.amount)" class="text-center money-ltr fw-semibold"><span x-text="fundSignedText(history.amount)"></span></td>
+                                                        <td class="fw-semibold c-green"><span x-show="history.type === 'commitment'">התחייבות</span><span x-show="history.type === 'addition'">הוספה</span></td>
+                                                        <td class="text-center"><div class="d-flex gap-1 justify-content-center">
+                                                            <button class="btn btn-xs btn-info" @click="editFundOperation(history.id)"><i class="fas fa-edit"></i></button>
+                                                            <button class="btn btn-xs btn-danger" @click="deleteFundOperation(history.id)"><i class="fas fa-trash"></i></button>
+                                                        </div></td>
                                                     </tr>
                                                 </template>
                                             </tbody>
@@ -4521,64 +4504,34 @@
                             </template>
                             <template x-if="getFundRows('payments').length > 0">
                                 <div>
-                                    <div class="d-flex justify-content-center mb-2"
-                                        x-show="getFundRows('payments').length > fundPreviewRows">
-                                        <button type="button" class="btn btn-sm btn-outline-primary"
-                                            @click="toggleFundTable('payments')">
-                                            <i class="fas"
-                                                :class="fundTables.payments.expanded ? 'fa-compress-alt' : 'fa-expand-alt'"></i>
-                                            <span
-                                                x-text="fundTables.payments.expanded ? 'צמצם טבלה' : 'הצג עוד ' + (getFundRows('payments').length) + ' רשומות'"></span>
+                                    <div class="d-flex justify-content-center mb-2" x-show="getFundRows('payments').length > fundPreviewRows">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" @click="toggleFundTable('payments')">
+                                            <i class="fas" :class="fundTables.payments.expanded ? 'fa-compress-alt' : 'fa-expand-alt'"></i>
+                                            <span x-text="fundTables.payments.expanded ? 'צמצם טבלה' : 'הצג עוד ' + (getFundRows('payments').length) + ' רשומות'"></span>
                                         </button>
                                     </div>
-                                    <div class="fund-table-wrap" id="fund-wrap-payments"
-                                        x-init="watchFundTable('payments', $el)">
+                                    <div class="fund-table-wrap" id="fund-wrap-payments" x-init="watchFundTable('payments', $el)">
                                         <table class="ft">
                                             <thead>
                                                 <tr>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('payments', 'date') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('payments', 'date')">תאריך <i class="fas"
-                                                            :class="fundSortIcon('payments', 'date')"></i></th>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('payments', 'name') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('payments', 'name')">שם <i class="fas"
-                                                            :class="fundSortIcon('payments', 'name')"></i></th>
-                                                    <th class="fund-sortable text-center"
-                                                        :class="fundSortActive('payments', 'amount') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('payments', 'amount')">סכום <i class="fas"
-                                                            :class="fundSortIcon('payments', 'amount')"></i></th>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('payments', 'details') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('payments', 'details')">פרטי תשלום <i
-                                                            class="fas"
-                                                            :class="fundSortIcon('payments', 'details')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('payments', 'date') ? 'is-sorted' : ''" @click="sortFundTable('payments', 'date')">תאריך <i class="fas" :class="fundSortIcon('payments', 'date')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('payments', 'name') ? 'is-sorted' : ''" @click="sortFundTable('payments', 'name')">שם <i class="fas" :class="fundSortIcon('payments', 'name')"></i></th>
+                                                    <th class="fund-sortable text-center" :class="fundSortActive('payments', 'amount') ? 'is-sorted' : ''" @click="sortFundTable('payments', 'amount')">סכום <i class="fas" :class="fundSortIcon('payments', 'amount')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('payments', 'details') ? 'is-sorted' : ''" @click="sortFundTable('payments', 'details')">פרטי תשלום <i class="fas" :class="fundSortIcon('payments', 'details')"></i></th>
                                                     <th class="text-center">פעולות</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                <template x-for="(history, idx) in getFundRows('payments')"
-                                                    :key="history.id">
+                                                <template x-for="(history, idx) in getFundRows('payments')" :key="history.id">
                                                     <tr :class="fundRowClass('payments', idx)">
                                                         <td><span x-text="formatDate(history.date)"></span></td>
                                                         <td><span x-text="history.memberName || '—'"></span></td>
-                                                        <td class="text-center money-ltr fw-semibold text-danger">
-                                                            −₪<span
-                                                                x-text="Number(history.amount).toLocaleString()"></span>
-                                                        </td>
-                                                        <td><span
-                                                                x-text="[history.paymentMethod, history.reference ? ('אסמכתא ' + history.reference) : ''].filter(Boolean).join(' | ') || '—'"></span>
-                                                        </td>
-                                                        <td class="text-center">
-                                                            <div class="d-flex gap-1 justify-content-center">
-                                                                <button class="btn btn-xs btn-info"
-                                                                    @click="editFundOperation(history.id)"><i
-                                                                        class="fas fa-edit"></i></button>
-                                                                <button class="btn btn-xs btn-danger"
-                                                                    @click="deleteFundOperation(history.id)"><i
-                                                                        class="fas fa-trash"></i></button>
-                                                            </div>
-                                                        </td>
+                                                        <td class="text-center money-ltr fw-semibold text-danger">−₪<span x-text="Number(history.amount).toLocaleString()"></span></td>
+                                                        <td><span x-text="[history.paymentMethod, history.reference ? ('אסמכתא ' + history.reference) : ''].filter(Boolean).join(' | ') || '—'"></span></td>
+                                                        <td class="text-center"><div class="d-flex gap-1 justify-content-center">
+                                                            <button class="btn btn-xs btn-info" @click="editFundOperation(history.id)"><i class="fas fa-edit"></i></button>
+                                                            <button class="btn btn-xs btn-danger" @click="deleteFundOperation(history.id)"><i class="fas fa-trash"></i></button>
+                                                        </div></td>
                                                     </tr>
                                                 </template>
                                             </tbody>
@@ -4600,62 +4553,34 @@
                             </template>
                             <template x-if="getFundRows('usage').length > 0">
                                 <div>
-                                    <div class="d-flex justify-content-center mb-2"
-                                        x-show="getFundRows('usage').length > fundPreviewRows">
-                                        <button type="button" class="btn btn-sm btn-outline-primary"
-                                            @click="toggleFundTable('usage')">
-                                            <i class="fas"
-                                                :class="fundTables.usage.expanded ? 'fa-compress-alt' : 'fa-expand-alt'"></i>
-                                            <span
-                                                x-text="fundTables.usage.expanded ? 'צמצם טבלה' : 'הצג עוד ' + (getFundRows('usage').length) + ' רשומות'"></span>
+                                    <div class="d-flex justify-content-center mb-2" x-show="getFundRows('usage').length > fundPreviewRows">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" @click="toggleFundTable('usage')">
+                                            <i class="fas" :class="fundTables.usage.expanded ? 'fa-compress-alt' : 'fa-expand-alt'"></i>
+                                            <span x-text="fundTables.usage.expanded ? 'צמצם טבלה' : 'הצג עוד ' + (getFundRows('usage').length) + ' רשומות'"></span>                                            
                                         </button>
                                     </div>
-                                    <div class="fund-table-wrap" id="fund-wrap-usage"
-                                        x-init="watchFundTable('usage', $el)">
+                                    <div class="fund-table-wrap" id="fund-wrap-usage" x-init="watchFundTable('usage', $el)">
                                         <table class="ft">
                                             <thead>
                                                 <tr>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('usage', 'date') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('usage', 'date')">תאריך <i class="fas"
-                                                            :class="fundSortIcon('usage', 'date')"></i></th>
-                                                    <th class="fund-sortable text-center"
-                                                        :class="fundSortActive('usage', 'amount') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('usage', 'amount')">סכום <i class="fas"
-                                                            :class="fundSortIcon('usage', 'amount')"></i></th>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('usage', 'purpose') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('usage', 'purpose')">מטרת תשלום <i
-                                                            class="fas" :class="fundSortIcon('usage', 'purpose')"></i>
-                                                    </th>
-                                                    <th class="fund-sortable"
-                                                        :class="fundSortActive('usage', 'details') ? 'is-sorted' : ''"
-                                                        @click="sortFundTable('usage', 'details')">פרטים <i class="fas"
-                                                            :class="fundSortIcon('usage', 'details')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('usage', 'date') ? 'is-sorted' : ''" @click="sortFundTable('usage', 'date')">תאריך <i class="fas" :class="fundSortIcon('usage', 'date')"></i></th>
+                                                    <th class="fund-sortable text-center" :class="fundSortActive('usage', 'amount') ? 'is-sorted' : ''" @click="sortFundTable('usage', 'amount')">סכום <i class="fas" :class="fundSortIcon('usage', 'amount')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('usage', 'purpose') ? 'is-sorted' : ''" @click="sortFundTable('usage', 'purpose')">מטרת תשלום <i class="fas" :class="fundSortIcon('usage', 'purpose')"></i></th>
+                                                    <th class="fund-sortable" :class="fundSortActive('usage', 'details') ? 'is-sorted' : ''" @click="sortFundTable('usage', 'details')">פרטים <i class="fas" :class="fundSortIcon('usage', 'details')"></i></th>
                                                     <th class="text-center">פעולות</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                <template x-for="(history, idx) in getFundRows('usage')"
-                                                    :key="history.id">
+                                                <template x-for="(history, idx) in getFundRows('usage')" :key="history.id">
                                                     <tr :class="fundRowClass('usage', idx)">
                                                         <td><span x-text="formatDate(history.date)"></span></td>
-                                                        <td class="text-center money-ltr fw-semibold text-danger">
-                                                            −₪<span
-                                                                x-text="Number(history.amount).toLocaleString()"></span>
-                                                        </td>
+                                                        <td class="text-center money-ltr fw-semibold text-danger">−₪<span x-text="Number(history.amount).toLocaleString()"></span></td>
                                                         <td><span x-text="history.purposeName || '—'"></span></td>
                                                         <td><span x-text="history.details || '—'"></span></td>
-                                                        <td class="text-center">
-                                                            <div class="d-flex gap-1 justify-content-center">
-                                                                <button class="btn btn-xs btn-info"
-                                                                    @click="editFundOperation(history.id)"><i
-                                                                        class="fas fa-edit"></i></button>
-                                                                <button class="btn btn-xs btn-danger"
-                                                                    @click="deleteFundOperation(history.id)"><i
-                                                                        class="fas fa-trash"></i></button>
-                                                            </div>
-                                                        </td>
+                                                        <td class="text-center"><div class="d-flex gap-1 justify-content-center">
+                                                            <button class="btn btn-xs btn-info" @click="editFundOperation(history.id)"><i class="fas fa-edit"></i></button>
+                                                            <button class="btn btn-xs btn-danger" @click="deleteFundOperation(history.id)"><i class="fas fa-trash"></i></button>
+                                                        </div></td>
                                                     </tr>
                                                 </template>
                                             </tbody>
@@ -4668,7 +4593,7 @@
                     </div>
                 </template>
 
-                <!-- הצגת דף פרטי מטרת תשלום כשיש בחירה -->
+                                <!-- הצגת דף פרטי מטרת תשלום כשיש בחירה -->
                 <template x-if="selectedPurpose">
                     <div>
                         <!-- תיבה: פרטי מטרת תשלום -->
@@ -4968,6 +4893,7 @@
                 authStep: 'phone', // 'phone' | 'code' | 'select'
                 worshipperPhone: '',
                 otpCode: '',
+                otpResendIn: 0,
                 confirmationResult: null,
                 matchedWorshippers: [], // [{memberUniqueId, name, nickname}]
                 worshipperMode: false, // true once a worshipper is viewing their own data
@@ -5186,6 +5112,7 @@
                 },
                 googleDriveConnected: false,
                 googleDriveConnecting: false,
+                driveAutoFailed: false, // הכניסה האוטומטית לדרייב נכשלה - רק אז מוצגת תזכורת החיבור
                 // תזכורת חיבור דרייב בדף הבית: זמן (ms) עד אליו התיבה מוסתרת (נשמר במכשיר זה בלבד)
                 driveBannerHiddenUntil: (() => {try {return Number(localStorage.getItem('synagogue_drive_banner_hidden_until')) || 0;} catch (e) {return 0;} })(),
                 googleDriveAccessToken: '',
@@ -5431,6 +5358,8 @@
                                 // ואסור שחשבון כזה ייכנס למצב מנהל (isLoggedIn).
                                 if (user && user.phoneNumber && !user.email) {
                                     this.isLoggedIn = false;
+                                    // מתפלל שכבר נכנס במכשיר הזה (ההתחברות נשמרת בדפדפן) - נכנסים אוטומטית בלי קוד SMS
+                                    if (!this.worshipperMode && !this._verifying) this.restoreWorshipperSession();
                                     return;
                                 }
                                 if (user) {
@@ -5879,8 +5808,11 @@
                         this.confirmationResult = confirmation;
                         Swal.close();
                         this.authStep = 'code';
+                        this.otpCode = '';
                         this._lastAutoOtp = '';
+                        this.startResendTimer();
                         this.startWebOtp();
+                        setTimeout(() => this.focusOtpInput(), 100);
 
                     } catch (err) {
                         console.error('sendOtpCode error:', err);
@@ -5892,11 +5824,17 @@
                             formattedPhone: phoneFormatted      // המספר בפורמט הבינלאומי שנשלח ל-Firebase
                         });
 
+                        // איפוס reCAPTCHA כדי שניסיון חוזר יתחיל מנקי
+                        try {window.recaptchaVerifier && window.recaptchaVerifier.clear();} catch (e) { }
+                        window.recaptchaVerifier = null;
+
                         // הצגת הודעה ידידותית למתפלל
                         Swal.fire({
                             icon: 'error',
                             title: 'שגיאה בשליחת קוד אימות',
-                            text: 'אירעה שגיאה בחיבור. הדיווח הועבר אוטומטית לבדיקה.',
+                            text: err.code === 'auth/too-many-requests' ? 'נשלחו יותר מדי בקשות. נסה שוב מאוחר יותר.'
+                                : err.code === 'auth/invalid-phone-number' ? 'מספר הטלפון אינו תקין.'
+                                : 'אירעה שגיאה בחיבור. הדיווח הועבר אוטומטית לבדיקה.',
                             confirmButtonText: 'אישור'
                         });
                     }
@@ -5916,8 +5854,8 @@
                                 this._lastAutoOtp = cred.code;
                                 this.verifyOtpCode();
                             })
-                            .catch(() => { });
-                    } catch (e) { }
+                            .catch(e => { if (e && e.name !== 'AbortError') console.warn('WebOTP:', e); });
+                    } catch (e) { console.warn('WebOTP init:', e); }
                 },
 
                 stopWebOtp() {
@@ -5925,6 +5863,26 @@
                         try {window._otpAbort.abort();} catch (e) { }
                         window._otpAbort = null;
                     }
+                },
+
+                focusOtpInput() {
+                    const el = document.getElementById('otpInput');
+                    if (el) el.focus();
+                },
+
+                startResendTimer(seconds = 30) {
+                    clearInterval(this._resendTimer);
+                    this.otpResendIn = seconds;
+                    this._resendTimer = setInterval(() => {
+                        this.otpResendIn = Math.max(0, this.otpResendIn - 1);
+                        if (this.otpResendIn === 0) clearInterval(this._resendTimer);
+                    }, 1000);
+                },
+
+                async resendOtpCode() {
+                    if (this.otpResendIn > 0) return;
+                    this.stopWebOtp();
+                    await this.sendOtpCode();
                 },
 
                 // קוד שהוזן/הודבק/הושלם אוטומטית מהמקלדת (iOS ו-Android) - נשלח לאימות ברגע שיש 6 ספרות
@@ -5939,6 +5897,22 @@
                 },
 
                 async verifyOtpCode() {
+                    // מניעת אימות כפול (למשל Enter + קריאה אוטומטית מ-Web OTP)
+                    if (this._verifying) return;
+                    this._verifying = true;
+                    try {
+                        await this._verifyOtpCodeImpl();
+                    } finally {
+                        this._verifying = false;
+                    }
+                },
+
+                async _verifyOtpCodeImpl() {
+                    if (!this.confirmationResult) {
+                        Swal.fire('פג תוקף הקוד', 'יש לבקש קוד חדש', 'warning');
+                        this.authStep = 'phone';
+                        return;
+                    }
                     if (!this.otpCode || this.otpCode.length !== 6) {
                         Swal.fire('שגיאה', 'נא להזין קוד אימות בן 6 ספרות', 'error');
                         return;
@@ -5953,6 +5927,8 @@
                     } catch (err) {
                         console.error('confirm() error:', err.code, err.message);
                         Swal.close();
+                        this.otpCode = '';
+                        this._lastAutoOtp = '';
                         Swal.fire('שגיאה', 'קוד אימות שגוי או שפג תוקפו, נסה שוב', 'error');
                         return;
                     }
@@ -6063,6 +6039,32 @@
                         if (t.transactionType === 'payments') return sum - (Number(t.paymentAmount) || 0);
                         return sum;
                     }, 0);
+                },
+
+                // כניסה אוטומטית למתפלל שכבר התחבר במכשיר הזה: ההתחברות של Firebase נשמרת בדפדפן,
+                // ורק צריך לטעון מחדש את חשבון/י המתפלל מהשרת - בלי לבקש טלפון או קוד SMS
+                async restoreWorshipperSession() {
+                    this.worshipperLoading = true;
+                    try {
+                        const listMyMembers = window.fsMethods.httpsCallable(window.functions, 'listMyMembers');
+                        const result = await listMyMembers();
+                        const members = (result.data && result.data.members) || [];
+                        if (members.length === 0) {
+                            await window.fsMethods.signOut(window.auth);
+                            return;
+                        }
+                        this.matchedWorshippers = members;
+                        if (members.length === 1) {
+                            await this.selectWorshipperAccount(members[0]);
+                        } else {
+                            this.authStep = 'select';
+                        }
+                    } catch (err) {
+                        // ההתחברות שמורה אך לא תקפה יותר - נשארים במסך הטלפון הרגיל
+                        console.warn('restoreWorshipperSession failed:', err);
+                    } finally {
+                        this.worshipperLoading = false;
+                    }
                 },
 
                 async worshipperLogout() {
@@ -9122,7 +9124,7 @@
                 // נקרא אוטומטית אחרי טעינת הנתונים: אם כבר חיברו את הדרייב (מכל מכשיר) - מחברים גם כאן
                 async autoReconnectGoogleDrive() {
                     if (window.IS_DEMO || this.googleDriveConnected || this._driveAutoTried) return;
-                    if (!this.config?.googleDrive?.connectedOnce) return;
+                    if (!this.config?.googleDrive?.connectedOnce) { this.driveAutoFailed = true; return; }
                     this._driveAutoTried = true;
                     this._loadGoogleIdentityScript().catch(() => { });   // טעינה מוקדמת, כדי שהלחיצה הבאה תהיה מיידית
                     try {
@@ -9137,6 +9139,7 @@
                         // רק חיבור ישן (לפני המעבר לחיבור קבוע) או הרשאה שבוטלה מצריכים לחיצה אחת
                         this.googleDriveConnected = false;
                         this.googleDriveNeedsClick = true;
+                        this.driveAutoFailed = true;
                         if (this._isDriveNotLinked(e)) this._driveNotLinked = true;
                         else console.warn('Drive auto-reconnect failed:', e);
                     }
@@ -9189,6 +9192,7 @@
                     }
                     this._clearDriveSession();
                     this._driveNotLinked = true;
+                    this.driveAutoFailed = true;
                     // התיקייה שייכת לחשבון הקודם - מנקים כדי שבחיבור הבא (גם לחשבון אחר) תיווצר/תימצא תיקייה בדרייב החדש
                     if (this.config?.googleDrive) {
                         this.config.googleDrive.folderId = '';
@@ -9206,6 +9210,7 @@
                         catch (e) {
                             this.googleDriveConnected = false;
                             this.googleDriveNeedsClick = true;
+                            this.driveAutoFailed = true;
                             throw new Error('פג תוקף החיבור לגוגל דרייב. יש ללחוץ "התחבר מחדש" ולנסות שוב.');
                         }
                     };
