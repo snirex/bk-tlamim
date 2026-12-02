@@ -2197,6 +2197,11 @@
                                 </button>
                             </template>
                         </div>
+                        <button class="btn btn-sm btn-outline-secondary  w-100 mt-1"
+                            @click="isAdminPreview ? exitWorshipperPreview() : worshipperLogout()">
+                            <i class="fas" :class="isAdminPreview ? 'fa-arrow-right' : 'fa-sign-out-alt'"></i>
+                            <span x-text="isAdminPreview ? 'חזרה לניהול' : 'התנתקות'"></span>
+                        </button>
                     </div>
                 </div>
 
@@ -2267,13 +2272,12 @@
                     </div>
                 </template>
                 <div class="text-center mb-3">
-                    <h3 class="fw-bold c-pri" x-text="config.synagogueName || 'ניהול בית הכנסת'"></h3>
-                    <h5 class="text-muted mb-0">
+                    <h4 class="fw-bold c-pri" x-text="config.synagogueName || 'ניהול בית הכנסת'"></h4>
+                    <h3 class="text-muted mb-0">
                         <i class="fas fa-user-circle me-1"></i>
                         <span x-text="worshipperMember?.name"></span>
-                    </h5>
+                    </h3>
                 </div>
-                מתפללים עם אותו מספר טלפון נייד:
                 <!-- מעבר בין חשבונות מקושרים לאותו טלפון -->
                 <div x-show="matchedWorshippers.length > 1" class="d-flex gap-2 mb-3 overflow-auto pb-1">
                     <template x-for="m in matchedWorshippers" :key="m.memberUniqueId">
@@ -2292,6 +2296,12 @@
 
                 <template x-if="!worshipperLoading">
                     <div>
+                        <div class="member-balance-badge money-ltr mb-3 text-center"
+                            :class="getWorshipperBalance() < 0 ? 'text-success' : (getWorshipperBalance() > 0 ? 'text-danger' : '')">
+                            <span x-text="getWorshipperBalance() < 0 ? 'יתרת זכות: ' : 'יתרת חובה: '"></span>
+                            <span x-text="Math.abs(getWorshipperBalance()).toLocaleString()"></span> ₪
+                        </div>
+
                         <!-- סרגל כפתורי ייצוא ל-PDF ו-Excel -->
                         <div class="d-flex justify-content-end gap-2 mb-2 no-print">
                             <button
@@ -2337,13 +2347,7 @@
                             </div>
                         </div>
 
-                        <div class="member-balance-badge money-ltr mb-3"
-                            :class="getWorshipperBalance() < 0 ? 'text-success' : (getWorshipperBalance() > 0 ? 'text-danger' : '')">
-                            <span x-text="getWorshipperBalance() < 0 ? 'יתרת זכות: ' : 'יתרת חובה: '"></span>
-                            <span x-text="Math.abs(getWorshipperBalance()).toLocaleString()"></span> ₪
-                        </div>
-
-                        <button class="btn btn-sm btn-outline-secondary"
+                        <button class="btn btn-sm btn-outline-secondary mt-2"
                             @click="isAdminPreview ? exitWorshipperPreview() : worshipperLogout()">
                             <i class="fas" :class="isAdminPreview ? 'fa-arrow-right' : 'fa-sign-out-alt'"></i>
                             <span x-text="isAdminPreview ? 'חזרה לניהול' : 'התנתקות'"></span>
