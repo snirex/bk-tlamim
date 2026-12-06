@@ -43,6 +43,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.3/html2pdf.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
     <style>
         :root {
@@ -984,7 +985,32 @@
             color: var(--text-primary);
         }
 
-        /* האנימציה שמתרחשת בריחוף */
+
+/*show clue when focusing the toggle*/
+.jump-toggle-wrap .hover-shortcut {
+    display: block;
+    max-width: none;
+    max-height: 0;
+    margin-bottom: 0;
+    padding: 0 6px;
+    transition: opacity 0.3s ease, max-height 0.3s ease, margin-bottom 0.3s ease, padding 0.3s ease;
+}
+
+.jump-toggle-wrap:focus-within .hover-shortcut {
+    opacity: 1;
+    max-height: 28px;
+    margin-bottom: 4px;
+    padding: 2px 6px;
+}
+
+/* בתוך הבלוק הקיים של @media (max-width: 992px) */
+@media (max-width: 300px) {
+    .keyboard-shortcut,
+    .jump-toggle-wrap .hover-shortcut {
+        display: none !important;
+    }
+}
+
         .custom-tab:hover .hover-shortcut {
             opacity: 1;
             max-width: 80px;
@@ -1630,6 +1656,12 @@
         }
 
 
+        /* ═══ MONEY RTL (הטקסט מיושר לימין, המספר נשאר LTR) ═══ */
+        .money-rtl {
+            direction: rtl;
+            text-align: right;
+        }
+
         /* ═══ MONEY LTR ═══ */
         .money-ltr {
             direction: ltr;
@@ -1975,6 +2007,10 @@
             border: 2px solid var(--border-color);
         }
 
+        .ws-switcher { display: flex; gap: .5rem; margin-bottom: 1rem; overflow-x: auto; padding-bottom: .25rem; }
+        .ws-login-tabs { display: flex; }
+        .ws-export-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .ws-export-box { background: var(--bg-secondary); color: var(--text-primary); border-radius: 12px; padding: 20px; width: 100%; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
         .login-card.login-wide {
             max-width: 720px;
             width: 95%;
@@ -2087,7 +2123,12 @@
                 </h1>
 
                 <!-- ═══ לשוניות: מתפלל / מנהל ═══ -->
-                <div class="d-flex mb-3 border-bottom">
+                <!-- ═══ בדיקת התחברות קיימת: מוצג עד שהמצב נבדק מול השרת ═══ -->
+                <div x-show="!authResolved || worshipperLoading" class="text-center py-4" x-cloak>
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="small text-muted mt-2 mb-0">בודק אם כבר מחובר...</p>
+                </div>
+                <div class="ws-login-tabs mb-3 border-bottom" x-show="authResolved && !worshipperLoading">
                     <button type="button" @click="loginTab = 'worshipper'; authStep = 'phone'"
                         class="btn btn-sm flex-fill rounded-0"
                         :class="loginTab === 'worshipper' ? 'fw-bold login-tab-on' : 'text-muted'">
@@ -2100,7 +2141,7 @@
                 </div>
 
                 <!-- לשונית מתפלל -->
-                <div x-show="loginTab === 'worshipper'">
+                <div x-show="loginTab === 'worshipper' && authResolved && !worshipperLoading">
                     <div x-show="authStep === 'phone'">
                         <p class="text-center text-muted small">הזן מספר טלפון נייד לקבלת קוד אימות ב-SMS</p>
                         <input type="tel" x-model="worshipperPhone" class="login-input text-center" dir="ltr"
@@ -2152,11 +2193,16 @@
                                 </button>
                             </template>
                         </div>
+                        <button class="btn btn-sm btn-outline-secondary"
+                            @click="isAdminPreview ? exitWorshipperPreview() : worshipperLogout()">
+                            <i class="fas" :class="isAdminPreview ? 'fa-arrow-right' : 'fa-sign-out-alt'"></i>
+                            <span x-text="isAdminPreview ? 'חזרה לניהול' : 'התנתקות'"></span>
+                        </button>
                     </div>
                 </div>
 
                 <!-- לשונית מנהל -->
-                <form x-show="loginTab === 'admin'" @submit.prevent="login()" autocomplete="on" class="m-0">
+                <form x-show="loginTab === 'admin' && authResolved && !worshipperLoading" @submit.prevent="login()" autocomplete="on" class="m-0">
                     <input type="email" name="username" x-model="loginForm.user" class="login-input" placeholder="אימייל"
                         autocomplete="username">
 
@@ -2209,6 +2255,23 @@
     </div>
     </template>
 
+    <!-- ═══ חלון ייצוא אחיד (לכל הטבלאות ולמסך המתפלל) ═══ -->
+    <div class="ws-export-overlay" x-show="exportMenu.open" x-cloak
+        @click.self="exportMenu.open = false" @keydown.escape.window="exportMenu.open = false">
+        <div class="ws-export-box">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0 fw-bold">ייצוא</h5>
+                <button type="button" class="btn-close" aria-label="סגור" @click="exportMenu.open = false"></button>
+            </div>
+            <div class="d-grid gap-2">
+                <button class="btn btn-danger" @click="runExport('pdf')"><i class="fas fa-file-pdf me-2"></i> ייצוא ל-PDF</button>
+                <button class="btn btn-success" @click="runExport('excel')"><i class="fas fa-file-excel me-2"></i> ייצוא ל-Excel</button>
+                <button class="btn btn-secondary" @click="runExport('image')"><i class="fas fa-image me-2"></i> ייצוא לתמונה (PNG)</button>
+                <button class="btn btn-dark" @click="runExport('print')"><i class="fas fa-print me-2"></i> הדפסה</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ═══ מסך מתפלל (קריאה בלבד, הנתונים שלו בלבד) ═══ -->
     <div x-show="appReady && worshipperMode" x-cloak :class="appVisible ? 'app-fade-enter-active' : 'app-fade-enter'">
         <div class="login-screen align-items-start pt-5">
@@ -2222,15 +2285,14 @@
                     </div>
                 </template>
                 <div class="text-center mb-3">
-                    <h3 class="fw-bold c-pri" x-text="config.synagogueName || 'ניהול בית הכנסת'"></h3>
-                    <h5 class="text-muted mb-0">
+                    <h4 class="fw-bold c-pri" x-text="config.synagogueName || 'ניהול בית הכנסת'"></h4>
+                    <h3 class="text-muted mb-0">
                         <i class="fas fa-user-circle me-1"></i>
                         <span x-text="worshipperMember?.name"></span>
-                    </h5>
+                    </h3>
                 </div>
-                מתפללים עם אותו מספר טלפון נייד:
                 <!-- מעבר בין חשבונות מקושרים לאותו טלפון -->
-                <div x-show="matchedWorshippers.length > 1" class="d-flex gap-2 mb-3 overflow-auto pb-1">
+                <div x-show="matchedWorshippers.length > 1" class="ws-switcher">
                     <template x-for="m in matchedWorshippers" :key="m.memberUniqueId">
                         <button
                             @click="isAdminPreview ? previewAsWorshipperById(m.memberUniqueId) : selectWorshipperAccount(m)"
@@ -2247,61 +2309,26 @@
 
                 <template x-if="!worshipperLoading">
                     <div>
-                        <!-- סרגל כפתורי ייצוא ל-PDF ו-Excel -->
-                        <div class="d-flex justify-content-end gap-2 mb-2 no-print">
-                            <button
-                                @click="exportToPDF('worshipperTableContainer', 'ריכוז_תנועות_' + (worshipperMember?.name || 'מתפלל'))"
-                                class="btn btn-sm btn-danger">
-                                <i class="fas fa-file-pdf me-1"></i> PDF
-                            </button>
-                            <button @click="exportWorshipperToExcel()" class="btn btn-sm btn-success">
-                                <i class="fas fa-file-excel me-1"></i> Excel
-                            </button>
-                            <button
-                                @click="screenshotTable('worshipperTableContainer', 'ריכוז_תנועות_' + (worshipperMember?.name || 'מתפלל'))"
-                                class="btn btn-sm btn-secondary" title="צלם תמונה של הטבלה המלאה">
-                                <i class="fas fa-camera me-1"></i> צילום
-                            </button>
-                        </div>
 
-                        <div class="table-responsive" id="worshipperTableContainer">
-                            <table class="table table-sm text-center table-border" border="1">
-                                <thead>
-                                    <tr>
-                                        <template x-for="col in worshipperMovementColumns" :key="col.columnId">
-                                            <th x-text="col.title"></th>
-                                        </template>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <template x-for="t in worshipperTransactions" :key="t.transactionId">
-                                        <tr>
-                                            <template x-for="col in worshipperMovementColumns" :key="col.columnId">
-                                                <td :class="[col.type === 'money' ? 'money-ltr' : '', col.field === 'difference' ? (t.difference > 0 ? 'text-danger fw-semibold' : (t.difference < 0 ? 'c-green fw-semibold' : '')) : '']"
-                                                    x-text="col.field === 'difference'
-                                                        ? (t.difference > 0 ? '-₪' + Math.abs(t.difference).toLocaleString() : (t.difference < 0 ? '+₪' + Math.abs(t.difference).toLocaleString() : '₪0'))
-                                                        : getWorshipperCellValue(t, col)">
-                                                </td>
-                                            </template>
-                                        </tr>
-                                    </template>
-                                </tbody>
-                            </table>
-                            <div x-show="worshipperTransactions.length === 0" class="text-center text-muted py-4">
-                                אין תנועות להצגה
-                            </div>
-                        </div>
-
-                        <div class="member-balance-badge money-ltr mb-3"
+                        <div class="member-balance-badge money-rtl mb-3"
                             :class="getWorshipperBalance() < 0 ? 'text-success' : (getWorshipperBalance() > 0 ? 'text-danger' : '')">
                             <span x-text="getWorshipperBalance() < 0 ? 'יתרת זכות: ' : 'יתרת חובה: '"></span>
                             <span x-text="Math.abs(getWorshipperBalance()).toLocaleString()"></span> ₪
                         </div>
 
-                        <button class="btn btn-sm btn-outline-secondary"
+                        <!-- כפתור ייצוא יחיד - פותח חלון עם אפשרויות הייצוא -->
+                        <div class="d-flex justify-content-start mb-2 no-print">
+                            <button @click="openExportMenu({pdf: () => exportToPDF('worshipperTableContainer', 'ריכוז_תנועות_' + (worshipperMember?.name || 'מתפלל')), excel: () => exportWorshipperToExcel(), image: () => screenshotWorshipperTable(), print: () => window.print()})" class="btn btn-sm btn-primary">
+                                <i class="fas fa-file-export me-1"></i> ייצוא
+                            </button>
+                        </div>
+
+                        <div id="worshipperTableContainer"><div id="worshipperTabulator" x-init="$nextTick(() => renderWorshipperTable())"></div></div>
+
+                        <button class="btn btn-sm btn-outline-secondary mt-2"
                             @click="isAdminPreview ? exitWorshipperPreview() : worshipperLogout()">
                             <i class="fas" :class="isAdminPreview ? 'fa-arrow-right' : 'fa-sign-out-alt'"></i>
-                            <span x-text="isAdminPreview ? 'חזרה לניהול' : 'יציאה'"></span>
+                            <span x-text="isAdminPreview ? 'חזרה לניהול' : 'התנתקות'"></span>
                         </button>
 
                         <!-- ═══ תוספת: קרדיט ופרטים בתחתית מסך המתפלל ═══ -->
@@ -2394,7 +2421,7 @@
             <div class="sidebar-section">
                 <div class="d-flex gap-2 mb-2">
                     <input type="text" id="memberSearch" name="member-search" x-model="memberSearch" class="search-input" autocomplete="off" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')"
-                        placeholder="חיפוש (ESC)" @keydown.escape="memberSearch = ''" @keydown.enter="if(filteredMembers.length === 0 && memberSearch.trim() !== '') {
+                        :placeholder="isShowEscInMobile ? 'חיפוש' : 'חיפוש (ESC)'" @keydown.escape="memberSearch = ''" @keydown.enter="if(filteredMembers.length === 0 && memberSearch.trim() !== '') {
                             nm.name = memberSearch; memberSearch = ''; quickAdd = true;
                             $nextTick(() => $refs.quickAddName.focus());
                         } else if(filteredMembers.length > 0) {
@@ -2590,7 +2617,7 @@
 
                 <!-- תזכורת חיבור לגוגל דרייב -->
                 <template
-                    x-if="!window.IS_DEMO && isLoggedIn && !googleDriveConnected && Date.now() > driveBannerHiddenUntil">
+                    x-if="!window.IS_DEMO && isLoggedIn && !googleDriveConnected && driveAutoFailed && Date.now() > driveBannerHiddenUntil">
                     <div class="alert py-2 small mb-3 d-flex align-items-center gap-2 flex-wrap position-relative pb-4"
                         :class="config.googleDrive?.connectedOnce ? 'alert-info' : 'alert-warning'">
                         <button class="alert-x" type="button" @click="dismissDriveBanner()" title="הסתר ל-30 יום"
@@ -2790,21 +2817,7 @@
                                     :class="getTableScroll('debtors') ? 'fa-compress-arrows-alt' : 'fa-expand-arrows-alt'"></i>
                                 <span x-text="getTableScroll('debtors') ? 'צמצם' : 'גלילה'"></span>
                             </button>
-                            <button @click="exportToPDF('debtorsTable', 'מתפללים_ביתרת_חובה')"
-                                class="btn btn-sm btn-danger">
-                                <i class="fas fa-file-pdf"></i> PDF
-                            </button>
-                            <button @click="exportToExcel('debtorsTable', 'מתפללים_ביתרת_חובה')"
-                                class="btn btn-sm btn-success">
-                                <i class="fas fa-file-excel"></i> Excel
-                            </button>
-                            <button @click="screenshotTable('debtorsTable', 'מתפללים_ביתרת_חובה')"
-                                class="btn btn-sm btn-secondary" title="צלם תמונה של הטבלה המלאה">
-                                <i class="fas fa-camera"></i>
-                            </button>
-                            <button class="btn btn-sm btn-dark" onclick="window.print()">
-                                <i class="fas fa-print"></i>
-                            </button>
+                            <button @click="openExportMenu({pdf: () => exportToPDF('debtorsTable', 'מתפללים_ביתרת_חובה'), excel: () => exportToExcel('debtorsTable', 'מתפללים_ביתרת_חובה'), image: () => screenshotTable('debtorsTable', 'מתפללים_ביתרת_חובה'), print: () => window.print()})" class="btn btn-sm btn-primary" title="ייצוא"><i class="fas fa-file-export"></i> ייצוא</button>
                         </div>
 
                         <div>
@@ -2832,20 +2845,7 @@
                                     :class="getTableScroll('home') ? 'fa-compress-arrows-alt' : 'fa-expand-arrows-alt'"></i>
                                 <span x-text="getTableScroll('home') ? 'צמצם' : 'גלילה'"></span>
                             </button>
-                            <button @click="exportToPDF('homeTable', 'תנועות_אחרונות')" class="btn btn-sm btn-danger">
-                                <i class="fas fa-file-pdf"></i> PDF
-                            </button>
-                            <button @click="exportToExcel('homeTable', 'תנועות_אחרונות')"
-                                class="btn btn-sm btn-success">
-                                <i class="fas fa-file-excel"></i> Excel
-                            </button>
-                            <button @click="screenshotTable('homeTable', 'תנועות_אחרונות')"
-                                class="btn btn-sm btn-secondary" title="צלם תמונה של הטבלה המלאה">
-                                <i class="fas fa-camera"></i>
-                            </button>
-                            <button class="btn btn-sm btn-dark" onclick="window.print()">
-                                <i class="fas fa-print"></i>
-                            </button>
+                            <button @click="openExportMenu({pdf: () => exportToPDF('homeTable', 'תנועות_אחרונות'), excel: () => exportToExcel('homeTable', 'תנועות_אחרונות'), image: () => screenshotTable('homeTable', 'תנועות_אחרונות'), print: () => window.print()})" class="btn btn-sm btn-primary" title="ייצוא"><i class="fas fa-file-export"></i> ייצוא</button>
                         </div>
                         <input type="text" x-model="homeSearch" @input="renderHomePage()"
                             class="form-control form-control-sm mb-2 no-print" placeholder="🔍 חיפוש מתפלל / מטרה...">
@@ -2989,17 +2989,18 @@
                                 </select>
                             </div>
                         </template>
-                        <div class="col-md-auto d-flex flex-column align-items-center">
-                            <label class="small fw-bold mb-1 text-nowrap fs-xs pointer"
-                                @click="jumpToMemberAfterAdd = !jumpToMemberAfterAdd"
-                                :title="jumpToMemberAfterAdd ? 'לאחר הוספה יעבור לחיפוש מתפלל' : 'לאחר הוספה יחזור לשדה מטרה/אופן תשלום'">
-                                מעבר למתפלל הבא
-                            </label>
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input pointer" type="checkbox" role="switch"
-                                    x-model="jumpToMemberAfterAdd" id="jumpToMemberToggle">
-                            </div>
-                        </div>
+                        <div class="col-md-auto d-flex flex-column align-items-center jump-toggle-wrap">
+    <label class="small fw-bold mb-1 text-nowrap fs-xs pointer d-flex flex-column align-items-center"
+        @click="jumpToMemberAfterAdd = !jumpToMemberAfterAdd"
+        :title="jumpToMemberAfterAdd ? 'לאחר הוספה יעבור לחיפוש מתפלל' : 'לאחר הוספה יחזור לשדה מטרה/אופן תשלום'">
+        <span class="hover-shortcut">מקש רווח בשביל שינוי</span>
+        <span>מעבר למתפלל הבא</span>
+    </label>
+    <div class="form-check form-switch mb-0">
+        <input class="form-check-input pointer" type="checkbox" role="switch"
+            x-model="jumpToMemberAfterAdd" id="jumpToMemberToggle">
+    </div>
+</div>
                         <div class="col-md-auto">
                             <button @click="addNewEntry()" class="btn btn-primary btn-sm px-4">
                                 <i class="fas fa-plus me-1"></i>הוסף
@@ -3049,25 +3050,7 @@
                         <span
                             x-text="(activeTab === 'movements' ? getTableScroll('movements') : getTableScroll('account')) ? 'צמצם' : 'גלילה'"></span>
                     </button>
-                    <button
-                        @click="activeTab === 'movements' ? exportToPDF('movementsTable', 'ריכוז_תנועות') : exportToPDF('mainTable', selectedMember?.name)"
-                        class="btn btn-sm btn-danger">
-                        <i class="fas fa-file-pdf"></i> PDF
-                    </button>
-                    <button
-                        @click="activeTab === 'movements' ? exportToExcel('movementsTable', 'ריכוז_תנועות') : exportToExcel('mainTable', selectedMember?.name)"
-                        class="btn btn-sm btn-success">
-                        <i class="fas fa-file-excel"></i> Excel
-                    </button>
-                    <button
-                        @click="activeTab === 'movements' ? screenshotTable('movementsTable', 'ריכוז_תנועות_' + (selectedMember?.name || '')) : screenshotTable('mainTable', (selectedMember?.name || 'טבלה'))"
-                        class="btn btn-sm btn-secondary" title="צלם תמונה של הטבלה המלאה">
-                        <i class="fas fa-camera"></i>
-                    </button>
-                    <button class="btn btn-sm btn-dark"
-                        @click="activeTab === 'movements' ? openPrintDialog('movementsTable') : openPrintDialog('mainTable')">
-                        <i class="fas fa-print"></i>
-                    </button>
+                    <button @click="openExportMenu({pdf: () => activeTab === 'movements' ? exportToPDF('movementsTable', 'ריכוז_תנועות') : exportToPDF('mainTable', selectedMember?.name), excel: () => activeTab === 'movements' ? exportToExcel('movementsTable', 'ריכוז_תנועות') : exportToExcel('mainTable', selectedMember?.name), image: () => activeTab === 'movements' ? screenshotTable('movementsTable', 'ריכוז_תנועות_' + (selectedMember?.name || '')) : screenshotTable('mainTable', (selectedMember?.name || 'טבלה')), print: () => activeTab === 'movements' ? openPrintDialog('movementsTable') : openPrintDialog('mainTable')})" class="btn btn-sm btn-primary" title="ייצוא"><i class="fas fa-file-export"></i> ייצוא</button>
                 </div>
                 <div x-show="activeTab !== 'edit' && activeTab !== 'movements'">
                     <div id="mainTable" class="content-card p-0 overflow-hidden"></div>
@@ -3206,19 +3189,7 @@
                             :class="getTableScroll('reports') ? 'fa-compress-arrows-alt' : 'fa-expand-arrows-alt'"></i>
                         <span x-text="getTableScroll('reports') ? 'צמצם עמודות' : 'גלילה אופקית'"></span>
                     </button>
-                    <button @click="exportToPDF('reportTable', 'דוח')" class="btn btn-sm btn-danger">
-                        <i class="fas fa-file-pdf me-1"></i> PDF
-                    </button>
-                    <button @click="exportToExcel('reportTable', 'דוח')" class="btn btn-sm btn-success">
-                        <i class="fas fa-file-excel me-1"></i> Excel
-                    </button>
-                    <button @click="screenshotTable('reportTable', 'דוח')" class="btn btn-sm btn-secondary"
-                        title="צלם תמונה של הטבלה המלאה">
-                        <i class="fas fa-camera me-1"></i> צילום
-                    </button>
-                    <button @click="window.print()" class="btn btn-sm btn-dark">
-                        <i class="fas fa-print me-1"></i> הדפס
-                    </button>
+                    <button @click="openExportMenu({pdf: () => exportToPDF('reportTable', 'דוח'), excel: () => exportToExcel('reportTable', 'דוח'), image: () => screenshotTable('reportTable', 'דוח'), print: () => window.print()})" class="btn btn-sm btn-primary" title="ייצוא"><i class="fas fa-file-export"></i> ייצוא</button>
                     <div class="dropdown no-print" x-show="!reportParams.summaryOnly">
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
                             data-bs-toggle="dropdown" aria-expanded="false">
@@ -3261,19 +3232,7 @@
                         <i class="fas fa-palette"></i>
                         <span x-text="summaryColorMode ? 'בטל צבע' : 'צבע סכומים'"></span>
                     </button>
-                    <button @click="exportToPDF('summaryTable', 'סיכום_חובות')" class="btn btn-sm btn-danger">
-                        <i class="fas fa-file-pdf"></i> PDF
-                    </button>
-                    <button @click="exportToExcel('summaryTable', 'סיכום_חובות')" class="btn btn-sm btn-success">
-                        <i class="fas fa-file-excel"></i> Excel
-                    </button>
-                    <button @click="screenshotTable('summaryTable', 'סיכום_חובות')" class="btn btn-sm btn-secondary"
-                        title="צלם תמונה של הטבלה המלאה">
-                        <i class="fas fa-camera"></i>
-                    </button>
-                    <button class="btn btn-sm btn-dark" onclick="window.print()">
-                        <i class="fas fa-print"></i>
-                    </button>
+                    <button @click="openExportMenu({pdf: () => exportToPDF('summaryTable', 'סיכום_חובות'), excel: () => exportToExcel('summaryTable', 'סיכום_חובות'), image: () => screenshotTable('summaryTable', 'סיכום_חובות'), print: () => window.print()})" class="btn btn-sm btn-primary" title="ייצוא"><i class="fas fa-file-export"></i> ייצוא</button>
                 </div>
                 <input type="text" x-model="summarySearch" @input="renderGlobalSummary()"
                     class="form-control form-control-sm mb-2 no-print" placeholder="🔍 חיפוש מתפלל...">
@@ -4736,17 +4695,7 @@
                     <!-- <button x-show="!readOnlyMode" @click="fullPageAddRow()" class="btn btn-sm btn-primary">
                         <i class="fas fa-plus me-1"></i> הוסף שורה
                     </button> -->
-                    <button @click="exportToPDF('fullpageTableContainer', fullPageTableTitle)"
-                        class="btn btn-sm btn-danger">
-                        <i class="fas fa-file-pdf"></i> PDF
-                    </button>
-                    <button @click="exportToExcel('fullpageTableContainer', fullPageTableTitle)"
-                        class="btn btn-sm btn-success">
-                        <i class="fas fa-file-excel"></i> Excel
-                    </button>
-                    <button class="btn btn-sm btn-dark" onclick="window.print()">
-                        <i class="fas fa-print"></i>
-                    </button>
+                    <button @click="openExportMenu({pdf: () => exportToPDF('fullpageTableContainer', fullPageTableTitle), excel: () => exportToExcel('fullpageTableContainer', fullPageTableTitle), image: () => screenshotTable('fullpageTableContainer', fullPageTableTitle), print: () => window.print()})" class="btn btn-sm btn-primary" title="ייצוא"><i class="fas fa-file-export"></i> ייצוא</button>
                     <button @click="closeFullPageTable()" class="btn btn-sm btn-outline-secondary">
                         <i class="fas fa-times me-1"></i> סגור (ESC)
                     </button>
@@ -4888,11 +4837,14 @@
                 otpResendIn: 0,
                 confirmationResult: null,
                 matchedWorshippers: [], // [{memberUniqueId, name, nickname}]
+                showWorshipperExport: false, exportMenu: {open: false, pdf: null, excel: null, image: null, print: null}, // חלון הייצוא של המתפלל
                 worshipperMode: false, // true once a worshipper is viewing their own data
+                authResolved: false, // true after Firebase has reported the auth state
                 isAdminPreview: false, // true when an admin is previewing the worshipper view (not a real phone login)
                 worshipperMember: null,
                 worshipperTransactions: [],
                 worshipperMovementColumns: [],
+                worshipperTable: null, // טבלת Tabulator של מסך המתפלל
                 worshipperLoading: false,
 
                 // קישור/כניסת מנהל בטלפון (OTP) - אופציונלי, נוסף לצד אימייל+סיסמה
@@ -4977,6 +4929,7 @@
                 },
                 _lastAutoOtp: '',
                 debtorsTable: null,
+                isShowEscInMobile: window.innerWidth <= 450,
                 //refresh from db - rotate icon
                 isRefreshing: false,
                 // Reports
@@ -5104,6 +5057,7 @@
                 },
                 googleDriveConnected: false,
                 googleDriveConnecting: false,
+                driveAutoFailed: false, // הכניסה האוטומטית לדרייב נכשלה - רק אז מוצגת תזכורת החיבור
                 // תזכורת חיבור דרייב בדף הבית: זמן (ms) עד אליו התיבה מוסתרת (נשמר במכשיר זה בלבד)
                 driveBannerHiddenUntil: (() => {try {return Number(localStorage.getItem('synagogue_drive_banner_hidden_until')) || 0;} catch (e) {return 0;} })(),
                 googleDriveAccessToken: '',
@@ -5240,7 +5194,7 @@
                         this.worshipperPhone = linkPhone;
                         this.loginTab = 'worshipper';
                         this.authStep = 'phone';
-                        setTimeout(() => {this.sendOtpCode();}, 600);
+                        setTimeout(() => {if (!window.auth || !window.auth.currentUser) this.sendOtpCode();}, 600);
                     } else if (!window.IS_DEMO) {
                         // טעינה אוטומטית של המספר שבו המתפלל התחבר בפעם הקודמת (נשמר רק במכשיר שלו)
                         try {
@@ -5280,7 +5234,9 @@
                         clearTimeout(_cfgSaveTimer);
                         _cfgSaveTimer = setTimeout(() => this.saveConfigData(), 400);
                     }, {deep: true});
-
+                    window.addEventListener('resize', () => {
+                        this.isShowEscInMobile = window.innerWidth <= 450;
+                    });
                     // הפעלה בעת גלילת החלון
                     window.addEventListener('scroll', () => {
                         // const headerCard = document.querySelector('.worshipper-header-sticky');
@@ -5343,12 +5299,15 @@
                     const waitForFirebase = (attempts = 0) => {
                         if (window.auth && window.fsMethods) {
                             window.fsMethods.onAuthStateChanged(window.auth, async (user) => {
+                                this.authResolved = true;
                                 // חשבון מתפלל (Phone Auth) - יש לו phoneNumber ואין לו email.
                                 // אלה נתוני מתפלל בלבד, נטענים דרך getMemberData/listMyMembers
                                 // (ראה verifyOtpCode/selectWorshipperAccount) ולא דרך _loadFromFirestore,
                                 // ואסור שחשבון כזה ייכנס למצב מנהל (isLoggedIn).
                                 if (user && user.phoneNumber && !user.email) {
                                     this.isLoggedIn = false;
+                                    // מתפלל שכבר נכנס במכשיר הזה (ההתחברות נשמרת בדפדפן) - נכנסים אוטומטית בלי קוד SMS
+                                    if (!this.worshipperMode && !this._verifying) this.restoreWorshipperSession();
                                     return;
                                 }
                                 if (user) {
@@ -5378,6 +5337,7 @@
                         } else if (attempts < 600) {
                             setTimeout(() => waitForFirebase(attempts + 1), 50);
                         } else {
+                            this.authResolved = true;
                             Swal.fire({icon: 'error', title: 'שגיאה בחיבור לבסיס הנתונים', text: 'ספריות Firebase לא נטענו. בדוק את חיבור האינטרנט ורענן את הדף.'});
                         }
                     };
@@ -6022,12 +5982,54 @@
                     return val || '';
                 },
 
+                // טבלת המתפלל - Tabulator עם אותן יכולות של ריכוז תנועות (מיון לפי עמודה, עמודים, סיכומים).
+                // בלי עמודות מחק/חובה, ובלי מסך מלא/שינוי גלילה. העמודות הגלויות נקבעות לפי "הצג למתפלל" בהגדרות
+                renderWorshipperTable() {
+                    const el = document.getElementById('worshipperTabulator');
+                    if (!el || !this.worshipperMode) return;
+                    if (this.worshipperTable) {try {this.worshipperTable.destroy();} catch (e) { } this.worshipperTable = null;}
+                    this.worshipperTable = new Tabulator(el, {
+                        data: this.worshipperTransactions.map(t => ({...t})),
+                        layout: "fitColumns",
+                        responsiveLayout: "collapse",
+                        pagination: "local", paginationSize: 100, paginationSizeSelector: [20, 50, 100, 200],
+                        placeholder: "אין תנועות להצגה",
+                        columns: (this.worshipperMovementColumns || []).map(c => this._movementColDef(c))
+                    });
+                },
+
                 getWorshipperBalance() {
                     return this.worshipperTransactions.reduce((sum, t) => {
                         if (t.transactionType === 'commitments') return sum + (Number(t.commitmentAmount) || 0);
                         if (t.transactionType === 'payments') return sum - (Number(t.paymentAmount) || 0);
                         return sum;
                     }, 0);
+                },
+
+                // כניסה אוטומטית למתפלל שכבר התחבר במכשיר הזה: ההתחברות של Firebase נשמרת בדפדפן,
+                // ורק צריך לטעון מחדש את חשבון/י המתפלל מהשרת - בלי לבקש טלפון או קוד SMS
+                async restoreWorshipperSession() {
+                    this.worshipperLoading = true;
+                    try {
+                        const listMyMembers = window.fsMethods.httpsCallable(window.functions, 'listMyMembers');
+                        const result = await listMyMembers();
+                        const members = (result.data && result.data.members) || [];
+                        if (members.length === 0) {
+                            await window.fsMethods.signOut(window.auth);
+                            return;
+                        }
+                        this.matchedWorshippers = members;
+                        if (members.length === 1) {
+                            await this.selectWorshipperAccount(members[0]);
+                        } else {
+                            this.authStep = 'select';
+                        }
+                    } catch (err) {
+                        // ההתחברות שמורה אך לא תקפה יותר - נשארים במסך הטלפון הרגיל
+                        console.warn('restoreWorshipperSession failed:', err);
+                    } finally {
+                        this.worshipperLoading = false;
+                    }
                 },
 
                 async worshipperLogout() {
@@ -6214,6 +6216,7 @@
                         : [{memberUniqueId: member.memberUniqueId, name: member.name, nickname: member.nickname || ''}];
                     this.isAdminPreview = true;
                     this.worshipperMode = true;
+                    this.$nextTick(() => this.renderWorshipperTable());
                 },
 
                 // מעבר בין חשבונות תוך כדי תצוגה מקדימה (בלי לקרוא לשרת)
@@ -7146,6 +7149,15 @@
                     const win = window.open('', '_blank');
                     if (win) {win.document.write(html); win.document.close();}
                 },
+                // ===== תפריט ייצוא אחיד: כפתור "ייצוא" אחד לכל טבלה (PDF / Excel / תמונה / הדפסה) =====
+                openExportMenu(opts) {
+                    this.exportMenu = {open: true, pdf: opts.pdf, excel: opts.excel, image: opts.image, print: opts.print};
+                },
+                runExport(kind) {
+                    const fn = this.exportMenu[kind];
+                    this.exportMenu.open = false;
+                    if (typeof fn === 'function') fn();
+                },
                 // ===== שיתוף / שמירה של קבצי ייצוא (PNG / PDF / Excel) =====
                 downloadBlob(blob, filename) {
                     const url = URL.createObjectURL(blob);
@@ -7204,70 +7216,242 @@
                         }
                     });
                 },
-                async screenshotTable(containerId, filename) {
-                    const el = document.getElementById(containerId);
-                    if (!el) return;
+                async screenshotWorshipperTable() {
+                    const name = this.worshipperMember?.name || 'מתפלל';
+                    const cols = (this.worshipperMovementColumns || []).filter(c => c.title);
+                    if (!cols.length || !this.worshipperTransactions.length) {
+                        Swal.fire('שגיאה', 'אין נתונים לצילום', 'error');
+                        return;
+                    }
                     Swal.fire({title: 'מצלם טבלה...', allowOutsideClick: false, didOpen: () => Swal.showLoading()});
-                    try {
-                        // Temporarily expand scrollable containers for full capture
-                        const scrollable = el.querySelectorAll('.scrollable, [style*="overflow"]');
-                        const origStyles = [];
-                        scrollable.forEach(s => {
-                            origStyles.push({el: s, overflow: s.style.overflow, overflowX: s.style.overflowX});
-                            s.style.overflow = 'visible';
-                            s.style.overflowX = 'visible';
-                        });
-                        // For Tabulator: temporarily set max height to allow full render
-                        const tabulators = el.querySelectorAll('.tabulator');
-                        const tabOrigStyles = [];
-                        tabulators.forEach(t => {
-                            tabOrigStyles.push({el: t, height: t.style.height, maxHeight: t.style.maxHeight, overflow: t.style.overflow});
-                            t.style.height = 'auto';
-                            t.style.maxHeight = 'none';
-                            t.style.overflow = 'visible';
-                        });
-                        const tabHolder = el.querySelectorAll('.tabulator-tableHolder');
-                        const tabHolderOrig = [];
-                        tabHolder.forEach(t => {
-                            tabHolderOrig.push({el: t, overflow: t.style.overflow, height: t.style.height, maxHeight: t.style.maxHeight});
-                            t.style.overflow = 'visible';
-                            t.style.height = 'auto';
-                            t.style.maxHeight = 'none';
-                        });
 
+                    const balance = this.getWorshipperBalance();
+                    const balanceText = (balance < 0 ? 'יתרת זכות: ' : 'יתרת חובה: ') + Math.abs(balance).toLocaleString() + ' ₪';
+
+                    // בונים את הטבלה מהנתונים (ולא משכפלים את הטבלה במסך) - רק העמודות הנחוצות, בלי עמודות ריקות
+                    const wrap = document.createElement('div');
+                    wrap.className = 'ws-shot';
+                    wrap.setAttribute('dir', 'rtl');
+                    wrap.style.cssText = 'position:fixed;left:-100000px;top:0;display:inline-block;background:#fff;color:#000;padding:20px;';
+
+                    const style = document.createElement('style');
+                    style.textContent =
+                        '.ws-shot, .ws-shot * { color:#000 !important; background-color:transparent !important; font-family:Arial,sans-serif; }' +
+                        '.ws-shot .ws-shot-title { font-size:18px; font-weight:bold; text-align:center; margin-bottom:6px; }' +
+                        '.ws-shot .ws-shot-balance { font-size:16px; font-weight:bold; text-align:right; margin-bottom:10px; }' +
+                        '.ws-shot table { border-collapse:collapse; width:auto; }' +
+                        '.ws-shot th, .ws-shot td { padding:6px 12px; white-space:nowrap; text-align:right; border:none; }' +
+                        '.ws-shot th { font-weight:bold; border-bottom:1px solid #999 !important; }' +
+                        '.ws-shot td { border-bottom:1px solid #e0e0e0 !important; }' +
+                        '.ws-shot .ws-ltr { direction:ltr; unicode-bidi:embed; }';
+                    wrap.appendChild(style);
+
+                    const title = document.createElement('div');
+                    title.className = 'ws-shot-title';
+                    title.textContent = 'שם המתפלל: ' + name;
+                    const bal = document.createElement('div');
+                    bal.className = 'ws-shot-balance';
+                    bal.textContent = balanceText;
+                    wrap.appendChild(title);
+                    wrap.appendChild(bal);
+
+                    const table = document.createElement('table');
+                    const hr = table.createTHead().insertRow();
+                    cols.forEach(col => {
+                        const th = document.createElement('th');
+                        th.textContent = col.title;
+                        hr.appendChild(th);
+                    });
+                    const tbody = table.createTBody();
+                    this.worshipperTransactions.forEach(t => {
+                        const tr = tbody.insertRow();
+                        cols.forEach(col => {
+                            const td = tr.insertCell();
+                            if (col.field === 'difference') {
+                                td.textContent = t.difference > 0 ? '-₪' + Math.abs(t.difference).toLocaleString() : (t.difference < 0 ? '+₪' + Math.abs(t.difference).toLocaleString() : '₪0');
+                            } else {
+                                td.textContent = this.getWorshipperCellValue(t, col);
+                            }
+                            if (col.type === 'money') td.classList.add('ws-ltr');
+                        });
+                    });
+                    wrap.appendChild(table);
+                    document.body.appendChild(wrap);
+
+                    try {
                         await new Promise(r => setTimeout(r, 80));
-                        const canvas = await html2canvas(el, {
+                        const canvas = await html2canvas(wrap, {
                             scale: 2,
                             useCORS: true,
-                            backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--table-bg').trim() || '#fff',
+                            backgroundColor: '#ffffff',
                             logging: false,
-                            width: el.scrollWidth,
-                            height: el.scrollHeight,
-                            windowWidth: el.scrollWidth + 100,
+                            width: wrap.scrollWidth,
+                            height: wrap.scrollHeight,
+                            windowWidth: wrap.scrollWidth + 100,
                             onclone: (doc) => {
-                                const clonedEl = doc.getElementById(containerId);
-                                if (clonedEl) {
-                                    clonedEl.style.overflow = 'visible';
-                                    clonedEl.style.height = 'auto';
-                                    clonedEl.style.maxHeight = 'none';
-                                    clonedEl.querySelectorAll('.tabulator, .tabulator-tableHolder').forEach(e => {
-                                        e.style.overflow = 'visible';
-                                        e.style.height = 'auto';
-                                        e.style.maxHeight = 'none';
-                                    });
-                                }
+                                const w = doc.querySelector('.ws-shot');
+                                if (w) { w.style.left = '0px'; w.style.position = 'absolute'; }
                             }
                         });
-
-                        // Restore original styles
-                        origStyles.forEach(s => {s.el.style.overflow = s.overflow; s.el.style.overflowX = s.overflowX;});
-                        tabOrigStyles.forEach(s => {s.el.style.height = s.height; s.el.style.maxHeight = s.maxHeight; s.el.style.overflow = s.overflow;});
-                        tabHolderOrig.forEach(s => {s.el.style.overflow = s.overflow; s.el.style.height = s.height; s.el.style.maxHeight = s.maxHeight;});
-
                         Swal.close();
                         const pngBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
                         if (!pngBlob) throw new Error('יצירת התמונה נכשלה');
-                        await this.deliverFile(pngBlob, (filename || 'טבלה') + '_' + this.getTodayDate() + '.png', {icon: 'fa-image', kindLabel: 'התמונה'});
+                        await this.deliverFile(pngBlob, 'ריכוז_תנועות_' + name + '_' + this.getTodayDate() + '.png', {icon: 'fa-image', kindLabel: 'התמונה'});
+                    } catch (e) {
+                        Swal.close();
+                        console.error('worshipper screenshot error', e);
+                        Swal.fire({icon: 'error', title: 'שגיאה בצילום הטבלה', text: e.message || ''});
+                    } finally {
+                        wrap.remove();
+                    }
+                },
+                // ═══ צילום טבלה (תבנית fn1): בונים טבלה חדשה מהנתונים ומייצאים PNG, בלי צילום מסך ═══
+                _shotTableInstance(containerId) {
+                    // מחזיר את טבלת Tabulator שנמצאת בפועל בתוך הקונטיינר שביקשו (ולא טבלה אחרת שנשמרה בזיכרון)
+                    const container = document.getElementById(containerId);
+                    if (!container) return null;
+                    const candidates = [this.fullPageTable, this.debtorsTable, this.currentTable, this.worshipperTable];
+                    for (const t of candidates) {
+                        if (t && t.element && container.contains(t.element)) return t;
+                    }
+                    return null;
+                },
+
+                // עמודות הנתונים בלבד (בלי כפתורי עריכה/מחק/עבור אל), רק עמודות גלויות
+                _shotColumns(table) {
+                    const skipFields = ['edit_btn', 'delete', 'goto'];
+                    const skipTitles = ['עריכה', 'מחק', 'עבור אל'];
+                    if (!table || !table.getColumns) return [];
+                    // רק עמודות שמוצגות כעת בטבלה (כולל הסתרה ידנית או אוטומטית לפי רוחב המסך)
+                    return table.getColumns()
+                        .filter(c => c.isVisible && c.isVisible())
+                        .map(c => c.getDefinition())
+                        .filter(d => d.field && d.title && !skipFields.includes(d.field) && !skipTitles.includes(d.title));
+                },
+
+                // טקסט תא כפי שמוצג: מריצים את ה-formatter של העמודה על תא מדומה (בלי DOM של הטבלה)
+                _shotCellText(def, row) {
+                    const raw = row[def.field];
+                    if (typeof def.formatter === 'function') {
+                        const el = document.createElement('div');
+                        const cell = {
+                            getValue: () => raw,
+                            getField: () => def.field,
+                            getElement: () => el,
+                            getData: () => row,
+                            getRow: () => ({getData: () => row, getElement: () => el})
+                        };
+                        try {
+                            const out = def.formatter(cell);
+                            if (out !== undefined && out !== null) return String(out).replace(/<[^>]*>/g, '').trim();
+                        } catch (e) { /* נופלים לערך הגולמי */ }
+                    }
+                    return (raw === undefined || raw === null) ? '' : String(raw);
+                },
+
+                // בונה טבלה נקייה בעיצוב הדפסה (שחור על לבן) ומחזיר PNG - זהה לשיטה של fn1
+                async _buildShotPng({header, title, columns, rows}) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'ws-shot';
+                    wrap.setAttribute('dir', 'rtl');
+                    wrap.style.cssText = 'position:fixed;left:-100000px;top:0;display:inline-block;background:#fff;color:#000;padding:20px;';
+
+                    const style = document.createElement('style');
+                    style.textContent =
+                        '.ws-shot, .ws-shot * { color:#000 !important; background-color:transparent !important; font-family:Arial,sans-serif; }' +
+                        '.ws-shot .ws-shot-header { font-size:22px; font-weight:bold; text-align:center; margin-bottom:4px; }' +
+                        '.ws-shot .ws-shot-title { font-size:18px; font-weight:bold; text-align:center; margin-bottom:10px; }' +
+                        '.ws-shot table { border-collapse:collapse; width:auto; }' +
+                        '.ws-shot th, .ws-shot td { padding:6px 12px; white-space:nowrap; text-align:right; border:none; }' +
+                        '.ws-shot th { font-weight:bold; border-bottom:1px solid #999 !important; }' +
+                        '.ws-shot td { border-bottom:1px solid #e0e0e0 !important; }' +
+                        '.ws-shot .ws-ltr { direction:ltr; unicode-bidi:embed; }';
+                    wrap.appendChild(style);
+                    if (header) {
+                        const headerEl = document.createElement('div');
+                        headerEl.className = 'ws-shot-header';
+                        headerEl.textContent = header;
+                        wrap.appendChild(headerEl);
+                    }
+
+                    if (title) {
+                        const titleEl = document.createElement('div');
+                        titleEl.className = 'ws-shot-title';
+                        titleEl.textContent = title;
+                        wrap.appendChild(titleEl);
+                    }
+
+                    const table = document.createElement('table');
+                    const hr = table.createTHead().insertRow();
+                    columns.forEach(col => {
+                        const th = document.createElement('th');
+                        th.textContent = col.title;
+                        hr.appendChild(th);
+                    });
+                    const tbody = table.createTBody();
+                    rows.forEach(r => {
+                        const tr = tbody.insertRow();
+                        r.forEach(cell => {
+                            const td = tr.insertCell();
+                            td.textContent = cell.text;
+                            if (cell.ltr) td.classList.add('ws-ltr');
+                        });
+                    });
+                    wrap.appendChild(table);
+                    document.body.appendChild(wrap);
+
+                    try {
+                        await new Promise(r => setTimeout(r, 80));
+                        const canvas = await html2canvas(wrap, {
+                            scale: 2,
+                            useCORS: true,
+                            backgroundColor: '#ffffff',
+                            logging: false,
+                            width: wrap.scrollWidth,
+                            height: wrap.scrollHeight,
+                            windowWidth: wrap.scrollWidth + 100,
+                            onclone: (doc) => {
+                                const w = doc.querySelector('.ws-shot');
+                                if (w) { w.style.left = '0px'; w.style.position = 'absolute'; }
+                            }
+                        });
+                        const pngBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+                        if (!pngBlob) throw new Error('יצירת התמונה נכשלה');
+                        return pngBlob;
+                    } finally {
+                        wrap.remove();
+                    }
+                },
+
+                // כפתור המצלמה מעל כל הטבלאות: בונה טבלה חדשה מנתוני הטבלה ומייצא PNG
+                async screenshotTable(containerId, filename) {
+                    const table = this._shotTableInstance(containerId);
+                    if (!table) {Swal.fire('שגיאה', 'אין טבלה לצילום', 'error'); return;}
+                    const cols = this._shotColumns(table);
+                    // רק השורות שמוצגות כעת: אחרי סינון/מיון, ואם יש עימוד - רק העמוד הנוכחי
+                    let data = (table.getData && table.getData('active')) || [];
+                    if (table.options && table.options.pagination && typeof table.getPage === 'function') {
+                        const page = table.getPage() || 1;
+                        const size = table.getPageSize() || data.length || 1;
+                        data = data.slice((page - 1) * size, page * size);
+                    }
+                    if (!cols.length || !data.length) {Swal.fire('שגיאה', 'אין נתונים לצילום', 'error'); return;}
+
+                    Swal.fire({title: 'מצלם טבלה...', allowOutsideClick: false, didOpen: () => Swal.showLoading()});
+                    try {
+                        const rows = data.map(row => cols.map(def => {
+                            const text = this._shotCellText(def, row);
+                            return {text, ltr: /^[+\-₪\d]/.test(text)};
+                        }));
+                        const baseName = filename || 'טבלה';
+                        const pngBlob = await this._buildShotPng({
+                            header: (this.config && this.config.synagogueName) || 'ניהול בית הכנסת',
+                            title: baseName.replace(/_/g, ' '),
+                            columns: cols.map(c => ({title: c.title})),
+                            rows
+                        });
+                        Swal.close();
+                        await this.deliverFile(pngBlob, baseName + '_' + this.getTodayDate() + '.png', {icon: 'fa-image', kindLabel: 'התמונה'});
                     } catch (e) {
                         Swal.close();
                         console.error('screenshot error', e);
@@ -7985,6 +8169,51 @@
                     });
                 },
 
+                // עמודה אחת של ריכוז תנועות (כותרת, שדה, עיצוב סכום/תאריך/הפרש) - משותפת לטבלת המנהל ולטבלת המתפלל
+                _movementColDef(c) {
+                    const colDef = {title: c.title, field: c.field, bottomCalc: c.type === 'money' ? 'sum' : undefined, responsive: 0};
+
+                    if (c.field === 'difference') {
+                        colDef.formatter = () => '';
+                        colDef.bottomCalcFormatter = (cell) => {
+                            const num = Number(cell.getValue()) || 0;
+                            const el = cell.getElement();
+                            el.style.direction = 'ltr';
+                            el.style.textAlign = 'left';
+                            if (num > 0) {el.style.color = '#dc3545'; el.style.fontWeight = '600'; return '-₪' + Math.abs(num).toLocaleString();}
+                            if (num < 0) {el.style.color = '#28a745'; el.style.fontWeight = '600'; return '+₪' + Math.abs(num).toLocaleString();}
+                            return '₪0';
+                        };
+                    } else if (c.field === 'commitmentAmount') {
+                        colDef.formatter = commitmentFmt;
+                        colDef.bottomCalcFormatter = (cell) => {
+                            const num = Number(cell.getValue()) || 0;
+                            const el = cell.getElement();
+                            el.style.direction = 'ltr';
+                            el.style.textAlign = 'left';
+                            if (num > 0) {el.style.fontWeight = '600'; return '+₪' + num.toLocaleString();}
+                            return '₪0';
+                        };
+                    } else if (c.field === 'paymentAmount') {
+                        colDef.formatter = paymentFmt;
+                        colDef.bottomCalcFormatter = (cell) => {
+                            const num = Number(cell.getValue()) || 0;
+                            const el = cell.getElement();
+                            el.style.direction = 'ltr';
+                            el.style.textAlign = 'left';
+                            if (num > 0) {el.style.fontWeight = '600'; return '-₪' + num.toLocaleString();}
+                            return '₪0';
+                        };
+                    } else {
+                        if (c.type === 'money') {
+                            colDef.formatter = moneyFmt;
+                        } else if (c.type === 'date') {
+                            colDef.formatter = (cell) => formatDate(cell.getValue());
+                        }
+                    }
+                    return colDef;
+                },
+
                 renderMovementsTable() {
                     if (!this.selectedMember) return;
                     const memberTransactions = this.transactions.filter(t => t.memberId === this.selectedMember.memberUniqueId);
@@ -8007,49 +8236,7 @@
                     const allMovFields = ['date', 'purpose', 'paymentType', 'reference', 'commitmentAmount', 'paymentAmount', 'difference'];
                     const activeFields = (this.config.movementColumns || []).map(c => c.field);
                     const deletedFields = allMovFields.filter(f => !activeFields.includes(f));
-                    const cols = (this.config.movementColumns || []).map(c => {
-                        const colDef = {title: c.title, field: c.field, bottomCalc: c.type === 'money' ? 'sum' : undefined, responsive: 0};
-
-                        if (c.field === 'difference') {
-                            colDef.formatter = () => '';
-                            colDef.bottomCalcFormatter = (cell) => {
-                                const num = Number(cell.getValue()) || 0;
-                                const el = cell.getElement();
-                                el.style.direction = 'ltr';
-                                el.style.textAlign = 'left';
-                                if (num > 0) {el.style.color = '#dc3545'; el.style.fontWeight = '600'; return '-₪' + Math.abs(num).toLocaleString();}
-                                if (num < 0) {el.style.color = '#28a745'; el.style.fontWeight = '600'; return '+₪' + Math.abs(num).toLocaleString();}
-                                return '₪0';
-                            };
-                        } else if (c.field === 'commitmentAmount') {
-                            colDef.formatter = commitmentFmt;
-                            colDef.bottomCalcFormatter = (cell) => {
-                                const num = Number(cell.getValue()) || 0;
-                                const el = cell.getElement();
-                                el.style.direction = 'ltr';
-                                el.style.textAlign = 'left';
-                                if (num > 0) {el.style.fontWeight = '600'; return '+₪' + num.toLocaleString();}
-                                return '₪0';
-                            };
-                        } else if (c.field === 'paymentAmount') {
-                            colDef.formatter = paymentFmt;
-                            colDef.bottomCalcFormatter = (cell) => {
-                                const num = Number(cell.getValue()) || 0;
-                                const el = cell.getElement();
-                                el.style.direction = 'ltr';
-                                el.style.textAlign = 'left';
-                                if (num > 0) {el.style.fontWeight = '600'; return '-₪' + num.toLocaleString();}
-                                return '₪0';
-                            };
-                        } else {
-                            if (c.type === 'money') {
-                                colDef.formatter = moneyFmt;
-                            } else if (c.type === 'date') {
-                                colDef.formatter = (cell) => formatDate(cell.getValue());
-                            }
-                        }
-                        return colDef;
-                    });
+                    const cols = (this.config.movementColumns || []).map(c => this._movementColDef(c));
                     const hasOrphanData = deletedFields.length > 0 && movementsData.some(row => deletedFields.some(f => row[f] !== undefined && row[f] !== '' && row[f] !== 0));
                     if (hasOrphanData) {
                         cols.unshift({
@@ -8203,9 +8390,10 @@
 
                 // Export functions
                 async exportToExcel(tableId, filename) {
-                    if (!this.currentTable) {Swal.fire('שגיאה', 'אין טבלה לייצוא', 'error'); return;}
-                    const fullName = `${filename}_${this.selectedMember.name}_${this.getTodayDate()}.xlsx`;
-                    const table = this.currentTable;
+                    // הטבלה שמוצגת בפועל בקונטיינר המבוקש (ולא טבלה אחרת שנשמרה בזיכרון)
+                    const table = this._shotTableInstance(tableId);
+                    if (!table) {Swal.fire('שגיאה', 'אין טבלה לייצוא', 'error'); return;}
+                    const fullName = `${filename}_${this.selectedMember?.name || ''}_${this.getTodayDate()}.xlsx`;
                     // תפיסת קובץ ה-Excel ש-Tabulator מייצר (במקום הורדה אוטומטית)
                     // ב-Tabulator 5 האפשרות downloadReady הוצאה משימוש; downloadEncoder מחליפה אותה (החזרת false מבטלת את ההורדה האוטומטית)
                     const origEncoder = table.options.downloadEncoder;
@@ -8224,7 +8412,45 @@
                         table.download("xlsx", fullName, {sheetName: filename});
                         return;
                     }
+                    const headerTitle = [this.selectedMember?.name || '', String(filename || '').replace(/_/g, ' ')].filter(Boolean).join(' - ');
+                    captured = await this._addTitleRowToXlsx(captured, headerTitle);
                     await this.deliverFile(captured, fullName, {icon: 'fa-file-excel', kindLabel: 'קובץ ה-Excel'});
+                },
+
+                // מוסיף שורת כותרת בראש גיליון ה-Excel (מזיז את כל השורות למטה)
+                async _addTitleRowToXlsx(blob, title) {
+                    const wb = XLSX.read(await blob.arrayBuffer(), {type: 'array'});
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const moved = {};
+                    Object.keys(ws).forEach(k => {
+                        if (k[0] === '!') return;
+                        const a = XLSX.utils.decode_cell(k);
+                        a.r += 1;
+                        moved[XLSX.utils.encode_cell(a)] = ws[k];
+                        delete ws[k];
+                    });
+                    Object.assign(ws, moved);
+                    if (ws['!ref']) {
+                        const r = XLSX.utils.decode_range(ws['!ref']);
+                        r.e.r += 1;
+                        ws['!ref'] = XLSX.utils.encode_range(r);
+                    }
+                    if (ws['!merges']) ws['!merges'].forEach(m => { m.s.r += 1; m.e.r += 1; });
+                    XLSX.utils.sheet_add_aoa(ws, [[title]], {origin: 'A1'});
+                    const out = XLSX.write(wb, {bookType: 'xlsx', type: 'array'});
+                    const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+                    // הקפאת שתי השורות הראשונות ישירות ב-XML של הגיליון (SheetJS 0.18.5 לא כותבת הקפאה)
+                    const zip = await JSZip.loadAsync(out);
+                    const path = 'xl/worksheets/sheet1.xml';
+                    let xml = await zip.file(path).async('string');
+                    xml = xml.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, '');
+                    const views = '<sheetViews><sheetView workbookViewId="0">' +
+                        '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>' +
+                        '<selection pane="bottomLeft" activeCell="A3" sqref="A3"/>' +
+                        '</sheetView></sheetViews>';
+                    xml = xml.replace(/<(sheetFormatPr|cols|sheetData)\b/, views + '<$1');
+                    zip.file(path, xml);
+                    return await zip.generateAsync({type: 'blob', mimeType: xlsxType});
                 },
 
                 async exportWorshipperToExcel() {
@@ -8246,7 +8472,8 @@
                     });
 
                     const wb = XLSX.utils.book_new();
-                    const ws = XLSX.utils.json_to_sheet(rows);
+                    const ws = XLSX.utils.json_to_sheet(rows, {origin: 'A2'});
+                    XLSX.utils.sheet_add_aoa(ws, [['שם המתפלל: ' + (this.worshipperMember?.name || '')]], {origin: 'A1'});
                     XLSX.utils.book_append_sheet(wb, ws, "ריכוז תנועות");
                     const filename = `ריכוז_תנועות_${this.worshipperMember?.name || 'מתפלל'}_${this.getTodayDate()}.xlsx`;
                     const xlsxBytes = XLSX.write(wb, {bookType: 'xlsx', type: 'array'});
@@ -8270,9 +8497,34 @@
                         ? `ריכוז תנועות - ${memberNameForPdf}`
                         : filename.replace(/_/g, ' ');
 
-                    // יצירת קונטיינר זמני להפקת ה-PDF
+                    // Tabulator מרנדר רק חלק מהשורות/העמודות (גלילה וירטואלית) - לכן ב-PDF בונים טבלה מלאה מהנתונים
+                    let tableHtml = element.outerHTML;
+                    let useLandscape = false;
+                    const tabInst = this._shotTableInstance(tableId);
+                    if (tabInst) {
+                        const esc = v => this.escapeHtml(String(v ?? ''));
+                        const cols = this._shotColumns(tabInst);
+                        const rows = tabInst.getData('active') || [];
+                        // שורת סיכום (סכומים) של Tabulator, אם קיימת - לפי שם השדה של כל עמודה
+                        const visibleFields = tabInst.getColumns().filter(c => c.isVisible()).map(c => c.getField());
+                        const calcRow = tabInst.element.querySelector('.tabulator-calcs-bottom .tabulator-row');
+                        const calcEls = calcRow ? Array.from(calcRow.querySelectorAll('.tabulator-cell')) : [];
+                        const calcText = {};
+                        visibleFields.forEach((f, i) => { if (calcEls[i]) calcText[f] = calcEls[i].textContent.trim(); });
+                        const hasCalc = cols.some(c => calcText[c.field]);
+                        const cell = 'border:1px solid #bbb;padding:3px 4px;text-align:center;color:#111;background:#fff;word-break:break-word;';
+                        const head = `<tr>${cols.map(c => `<th style="${cell}background:#f1f3f5;font-weight:700">${esc(c.title)}</th>`).join('')}</tr>`;
+                        const body = rows.map(r => `<tr>${cols.map(c => `<td style="${cell}">${esc(this._shotCellText(c, r))}</td>`).join('')}</tr>`).join('');
+                        const foot = hasCalc ? `<tr>${cols.map(c => `<td style="${cell}font-weight:700;background:#f1f3f5">${esc(calcText[c.field] || '')}</td>`).join('')}</tr>` : '';
+                        tableHtml = `<table style="width:100%;border-collapse:collapse;font-size:10px;table-layout:auto"><thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
+                        useLandscape = cols.length > 6;
+                    }
+
+                    // יצירת קונטיינר זמני להפקת ה-PDF (רוחב A4 כדי שהטבלה לא תיחתך בצדדים)
                     const pdfContainer = document.createElement('div');
                     pdfContainer.style.direction = 'rtl';
+                    pdfContainer.style.width = useLandscape ? '1123px' : '794px';
+                    pdfContainer.style.boxSizing = 'border-box';
                     pdfContainer.style.padding = '10px';
                     pdfContainer.style.background = '#ffffff';
                     pdfContainer.style.color = '#000000';
@@ -8280,7 +8532,6 @@
 
                     // בניית ה-HTML של הכותרת והעתק של הטבלה
                     pdfContainer.innerHTML = `
-                        ${isMemberMovementsPdf ? `<div class="pdf-fixed">${this.escapeHtml(pdfReportTitle)}</div>` : ''}
                         <div class="pdf-head">
                             <h2 class="pdf-h2">${this.escapeHtml(synagogueName)}</h2>
                             <h3 class="pdf-h3">${this.escapeHtml(pdfReportTitle)}</h3>
@@ -8288,7 +8539,7 @@
                             <div class="pdf-sub">--תאריך הפקה--</div>
                             <div class="pdf-sub">${currentDate}</div>
                         </div>
-                        <div>${element.outerHTML}</div>
+                        <div>${tableHtml}</div>
                     `;
 
                     //Set pdf contrast
@@ -8325,7 +8576,9 @@
                             logging: false,
                             letterRendering: true
                         },
-                        jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}
+                        jsPDF: {unit: 'mm', format: 'a4', orientation: useLandscape ? 'landscape' : 'portrait'},
+                        // לא חותכים שורה באמצע עמוד
+                        pagebreak: {mode: ['css', 'legacy'], avoid: 'tr'}
                     };
 
                     Swal.fire({
@@ -9087,7 +9340,7 @@
                 // נקרא אוטומטית אחרי טעינת הנתונים: אם כבר חיברו את הדרייב (מכל מכשיר) - מחברים גם כאן
                 async autoReconnectGoogleDrive() {
                     if (window.IS_DEMO || this.googleDriveConnected || this._driveAutoTried) return;
-                    if (!this.config?.googleDrive?.connectedOnce) return;
+                    if (!this.config?.googleDrive?.connectedOnce) { this.driveAutoFailed = true; return; }
                     this._driveAutoTried = true;
                     this._loadGoogleIdentityScript().catch(() => { });   // טעינה מוקדמת, כדי שהלחיצה הבאה תהיה מיידית
                     try {
@@ -9102,6 +9355,7 @@
                         // רק חיבור ישן (לפני המעבר לחיבור קבוע) או הרשאה שבוטלה מצריכים לחיצה אחת
                         this.googleDriveConnected = false;
                         this.googleDriveNeedsClick = true;
+                        this.driveAutoFailed = true;
                         if (this._isDriveNotLinked(e)) this._driveNotLinked = true;
                         else console.warn('Drive auto-reconnect failed:', e);
                     }
@@ -9154,6 +9408,7 @@
                     }
                     this._clearDriveSession();
                     this._driveNotLinked = true;
+                    this.driveAutoFailed = true;
                     // התיקייה שייכת לחשבון הקודם - מנקים כדי שבחיבור הבא (גם לחשבון אחר) תיווצר/תימצא תיקייה בדרייב החדש
                     if (this.config?.googleDrive) {
                         this.config.googleDrive.folderId = '';
@@ -9171,6 +9426,7 @@
                         catch (e) {
                             this.googleDriveConnected = false;
                             this.googleDriveNeedsClick = true;
+                            this.driveAutoFailed = true;
                             throw new Error('פג תוקף החיבור לגוגל דרייב. יש ללחוץ "התחבר מחדש" ולנסות שוב.');
                         }
                     };
@@ -9332,7 +9588,7 @@
                     this.googleDriveDownloadingId = fileId;
                     try {
                         const blob = await this._driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {raw: true});
-                        const safeName = (fileName || 'betkneset_backup.json').replace(/[\\/:*?"<>|]/g, '_');
+                        const safeName = (fileName || 'betkneset_backup.json').replace(/[\/:*?"<>|]/g, '_');
                         const url = URL.createObjectURL(new Blob([blob], {type: 'application/json'}));
                         const a = document.createElement('a');
                         a.href = url;
