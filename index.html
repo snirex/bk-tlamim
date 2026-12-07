@@ -682,7 +682,11 @@
             opacity: 0.9;
         }
 
-        table.table-border th,
+        table.table-border th{
+            border: 1px solid lightslategray;
+            background: #f8f9fa;
+        }
+        
         table.table-border td {
             border: 1px solid lightslategray;
         }
@@ -2126,7 +2130,7 @@
                 <!-- ═══ בדיקת התחברות קיימת: מוצג עד שהמצב נבדק מול השרת ═══ -->
                 <div x-show="!authResolved || worshipperLoading" class="text-center py-4" x-cloak>
                     <div class="spinner-border text-primary" role="status"></div>
-                    <p class="small text-muted mt-2 mb-0">בודק אם כבר מחובר...</p>
+                    <p class="small text-muted mt-2 mb-0">טוען...</p>
                 </div>
                 <div class="ws-login-tabs mb-3 border-bottom" x-show="authResolved && !worshipperLoading">
                     <button type="button" @click="loginTab = 'worshipper'; authStep = 'phone'"
