@@ -2323,29 +2323,21 @@
                             </button>
                         </div>
 
-                        <div class="table-responsive" id="worshipperTableContainer">
-                            <table class="table table-sm text-center table-border" border="1">
-                                <thead>
-                                    <tr>
-                                        <template x-for="col in worshipperMovementColumns" :key="col.columnId">
-                                            <th x-text="col.title"></th>
-                                        </template>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <template x-for="t in worshipperTransactions" :key="t.transactionId">
-                                        <tr>
-                                            <template x-for="col in worshipperMovementColumns" :key="col.columnId">
-                                                <td :class="[col.type === 'money' ? 'money-ltr' : '', col.field === 'difference' ? (t.difference > 0 ? 'text-danger fw-semibold' : (t.difference < 0 ? 'c-green fw-semibold' : '')) : '']"
-                                                    x-text="col.field === 'difference'
-                                                        ? (t.difference > 0 ? '-₪' + Math.abs(t.difference).toLocaleString() : (t.difference < 0 ? '+₪' + Math.abs(t.difference).toLocaleString() : '₪0'))
-                                                        : getWorshipperCellValue(t, col)">
-                                                </td>
-                                            </template>
-                                        </tr>
-                                    </template>
-                                </tbody>
-                            </table>
+                        <div id="worshipperTableContainer" class="content-card p-0 overflow-hidden" x-init="$nextTick(() => mountWorshipperTable())">
+                            <!-- סרגל כלים: הצגה/הסתרה של עמודות וגלילה/צמצום - כמו בריכוז תנועות -->
+                            <div class="table-toolbar no-print d-flex flex-wrap align-items-center gap-2 p-2">
+                                <span class="small fw-bold text-muted"><i class="fas fa-columns me-1"></i>עמודות:</span>
+                                <template x-for="col in worshipperMovementColumns" :key="col.columnId">
+                                    <button type="button" class="btn btn-sm rounded-pill px-2"
+                                        :class="worshipperHiddenFields.includes(col.field) ? 'btn-outline-secondary' : 'btn-primary'"
+                                        @click="toggleWorshipperColumn(col.field)" x-text="col.title"></button>
+                                </template>
+                                <button type="button" class="table-scroll-btn ms-auto" @click="toggleWorshipperScroll()">
+                                    <i class="fas" :class="worshipperScroll ? 'fa-compress-arrows-alt' : 'fa-expand-arrows-alt'"></i>
+                                    <span x-text="worshipperScroll ? 'צמצם' : 'גלילה'"></span>
+                                </button>
+                            </div>
+                            <div id="worshipperTabulator"></div>
                             <div x-show="worshipperTransactions.length === 0" class="text-center text-muted py-4">
                                 אין תנועות להצגה
                             </div>
@@ -4871,6 +4863,9 @@
                 worshipperTransactions: [],
                 worshipperMovementColumns: [],
                 worshipperLoading: false,
+                worshipperTable: null, // טבלת Tabulator של מסך המתפלל
+                worshipperHiddenFields: [], // שדות של עמודות שהמתפלל הסתיר
+                worshipperScroll: false,
 
                 // קישור/כניסת מנהל בטלפון (OTP) - אופציונלי, נוסף לצד אימייל+סיסמה
                 adminLinkPhone: '',
@@ -6015,6 +6010,71 @@
                     }, 0);
                 },
 
+                // ═══ טבלת המתפלל: Tabulator עם אותן יכולות של ריכוז תנועות (מיון, הצגה/הסתרה של עמודות, עמודים, גלילה) ═══
+                // בכוונה בלי עמודות "מחק" ו"חובה" / "עבור אל" - אלה פעולות ניהול בלבד
+                _worshipperColDef(c) {
+                    const def = {title: c.title, field: c.field, responsive: 0, visible: !this.worshipperHiddenFields.includes(c.field)};
+                    const diffFmt = (cell) => {
+                        const num = Number(cell.getValue()) || 0;
+                        const el = cell.getElement();
+                        el.style.direction = 'ltr';
+                        el.style.unicodeBidi = 'embed';
+                        if (num > 0) {el.style.color = '#dc3545'; el.style.fontWeight = '600'; return '-₪' + num.toLocaleString();}
+                        if (num < 0) {el.style.color = '#28a745'; el.style.fontWeight = '600'; return '+₪' + Math.abs(num).toLocaleString();}
+                        return '₪0';
+                    };
+                    if (c.field === 'difference') {
+                        def.sorter = 'number'; def.formatter = diffFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = diffFmt;
+                    } else if (c.field === 'commitmentAmount') {
+                        def.sorter = 'number'; def.formatter = commitmentFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = commitmentFmt;
+                    } else if (c.field === 'paymentAmount') {
+                        def.sorter = 'number'; def.formatter = paymentFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = paymentFmt;
+                    } else if (c.type === 'money') {
+                        def.sorter = 'number'; def.formatter = moneyFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = moneyFmt;
+                    } else if (c.type === 'date' || c.field === 'date') {
+                        def.sorter = 'string'; // תאריכים בפורמט ISO נמיינים נכון כמחרוזת
+                        def.formatter = (cell) => formatDate(cell.getValue());
+                    }
+                    return def;
+                },
+
+                mountWorshipperTable() {
+                    const el = document.getElementById('worshipperTabulator');
+                    if (!el || typeof Tabulator === 'undefined') return;
+                    if (this.worshipperTable) {
+                        try {this.worshipperTable.destroy();} catch (e) { }
+                        this.worshipperTable = null;
+                    }
+                    const data = (this.worshipperTransactions || []).map(t => ({
+                        ...t,
+                        difference: (Number(t.commitmentAmount) || 0) - (Number(t.paymentAmount) || 0)
+                    }));
+                    const cols = (this.worshipperMovementColumns || [])
+                        .filter(c => c.field && c.title)
+                        .map(c => this._worshipperColDef(c));
+                    this.worshipperTable = new Tabulator('#worshipperTabulator', {
+                        data: data,
+                        columns: cols,
+                        layout: this.worshipperScroll ? 'fitData' : 'fitColumns',
+                        responsiveLayout: this.worshipperScroll ? false : 'collapse',
+                        pagination: 'local', paginationSize: 100, paginationSizeSelector: [20, 50, 100, 200],
+                    });
+                },
+
+                toggleWorshipperColumn(field) {
+                    const i = this.worshipperHiddenFields.indexOf(field);
+                    const hide = i === -1;
+                    if (hide) this.worshipperHiddenFields.push(field);
+                    else this.worshipperHiddenFields.splice(i, 1);
+                    const col = this.worshipperTable ? this.worshipperTable.getColumn(field) : null;
+                    if (col) {hide ? col.hide() : col.show();}
+                },
+
+                toggleWorshipperScroll() {
+                    this.worshipperScroll = !this.worshipperScroll;
+                    this.mountWorshipperTable();
+                },
+
                 // כניסה אוטומטית למתפלל שכבר התחבר במכשיר הזה: ההתחברות של Firebase נשמרת בדפדפן,
                 // ורק צריך לטעון מחדש את חשבון/י המתפלל מהשרת - בלי לבקש טלפון או קוד SMS
                 async restoreWorshipperSession() {
@@ -6225,6 +6285,7 @@
                         : [{memberUniqueId: member.memberUniqueId, name: member.name, nickname: member.nickname || ''}];
                     this.isAdminPreview = true;
                     this.worshipperMode = true;
+                    this.$nextTick(() => this.mountWorshipperTable());
                 },
 
                 // מעבר בין חשבונות תוך כדי תצוגה מקדימה (בלי לקרוא לשרת)
@@ -7226,7 +7287,7 @@
                 },
                 async screenshotWorshipperTable() {
                     const name = this.worshipperMember?.name || 'מתפלל';
-                    const cols = (this.worshipperMovementColumns || []).filter(c => c.title);
+                    const cols = (this.worshipperMovementColumns || []).filter(c => c.title && !this.worshipperHiddenFields.includes(c.field));
                     if (!cols.length || !this.worshipperTransactions.length) {
                         Swal.fire('שגיאה', 'אין נתונים לצילום', 'error');
                         return;
@@ -7318,7 +7379,7 @@
                     // מחזיר את טבלת Tabulator שנמצאת בפועל בתוך הקונטיינר שביקשו (ולא טבלה אחרת שנשמרה בזיכרון)
                     const container = document.getElementById(containerId);
                     if (!container) return null;
-                    const candidates = [this.fullPageTable, this.debtorsTable, this.currentTable];
+                    const candidates = [this.fullPageTable, this.debtorsTable, this.currentTable, this.worshipperTable];
                     for (const t of candidates) {
                         if (t && t.element && container.contains(t.element)) return t;
                     }
@@ -7733,8 +7794,19 @@
                     return {tokenIdx, currentToken};
                 },
 
+                // ערך השדה באותה עמודה בשורה הראשונה (רק כשהסמן נמצא בשורה השנייה ומטה)
+                _batchFirstLineToken(ta, tokenIdx) {
+                    if (!ta) return null;
+                    const full = ta.value;
+                    const curLineStart = full.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+                    if (curLineStart === 0) return null;
+                    const firstLine = full.split('\n')[0] || '';
+                    const val = (firstLine.split(',')[tokenIdx] || '').trim();
+                    return /^\d{4}-\d{2}-\d{2}$/.test(val) ? val : null;
+                },
+
                 // Calculate pixel position just below the textarea (reliable cross-browser)
-                _batchPopupPosition(ta) {
+                batchPopupPosition(ta) {
                     const rect = ta.getBoundingClientRect();
                     const lineH = parseFloat(window.getComputedStyle(ta).lineHeight) || 20;
                     // Count lines up to cursor to approximate vertical position
@@ -7742,7 +7814,7 @@
                     const linesAbove = (textBefore.match(/\n/g) || []).length;
                     const paddingTop = parseFloat(window.getComputedStyle(ta).paddingTop) || 8;
                     const caretY = rect.top + paddingTop + linesAbove * lineH - ta.scrollTop;
-                    const popH = 220;
+                    const popH = 20;
                     const y = (caretY + lineH + popH > window.innerHeight)
                         ? Math.max(4, caretY - popH - 2)
                         : caretY + lineH + 2;
@@ -7753,7 +7825,7 @@
                 },
 
                 // Build suggestion list based on token position
-                _batchBuildSuggestions(tokenIdx, currentToken) {
+                batchBuildSuggestions(tokenIdx, currentToken, ta) {
                     const cols = this.batchTxType === 'commitments'
                         ? this.config.commitmentColumns
                         : this.config.paymentColumns;
@@ -7770,9 +7842,36 @@
                     const col = cols[tokenIdx - 1];
                     if (!col) return [];
 
+                    // מטרת תשלום: רשימת הערכים הקבועים + הקופות הפעילות (לשני הלשוניות)
+                    if (col.field === 'purpose') {
+                        const seen = new Set();
+                        const items = [];
+                        const add = (label, icon) => {
+                            if (!label || seen.has(label)) return;
+                            seen.add(label);
+                            items.push({value: label, label, icon});
+                        };
+                        this.getRegularPurposeOptions(this.batchTxType).forEach(v => add(v, '☰'));
+                        if (col.type === 'text') {
+                            this.transactions.forEach(t => {if (t.purpose) add(String(t.purpose).trim(), '✏️');});
+                        }
+                        this.getActiveFunds().forEach(f => add(f.name, '🏦'));
+                        return items
+                            .filter(o => !q || o.label.toLowerCase().includes(q))
+                            .slice(0, 12);
+                    }
+
                     if (col.type === 'date') {
                         if (q) return [];
                         const today = this.getTodayDate();
+                        const firstDate = this._batchFirstLineToken(ta, tokenIdx);
+                        if (firstDate && firstDate !== today) {
+                            // תאריך השורה הראשונה שונה מהיום: היום מופיע מעל, ותאריך השורה הראשונה נבחר כברירת מחדל
+                            return [
+                                {value: today, label: formatDate(today), detail: 'היום', icon: '📅'},
+                                {value: firstDate, label: formatDate(firstDate), detail: 'תאריך שהוזן', icon: '📅', preselect: true}
+                            ];
+                        }
                         return [{value: today, label: formatDate(today), detail: 'היום', icon: '📅'}];
                     }
                     if (col.type === 'list' && col.options) {
@@ -7867,12 +7966,13 @@
                     if (!ta) return;
                     const {tokenIdx, currentToken} = this._batchCursorToken(ta);
                     this.batchActiveToken = tokenIdx;   // ← מעדכן הדגשה בתיבה B
-                    const items = this._batchBuildSuggestions(tokenIdx, currentToken);
+                    const items = this.batchBuildSuggestions(tokenIdx, currentToken, ta);
+                    const preIdx = Math.max(0, items.findIndex(s => s.preselect));
                     this._batchPopupItems = items;
-                    this._batchActiveIdx = items.length > 0 ? 0 : -1;
+                    this._batchActiveIdx = items.length > 0 ? preIdx : -1;
                     if (items.length > 0) {
-                        const pos = this._batchPopupPosition(ta);
-                        this._batchRenderPopup(items, 0, pos.x, pos.y);
+                        const pos = this.batchPopupPosition(ta);
+                        this._batchRenderPopup(items, preIdx, pos.x, pos.y);
                     } else {
                         this._batchHidePopup();
                     }
@@ -7932,9 +8032,14 @@
                             const val = (values[i + 1] || '').trim();
                             transaction[col.field] = val || (col.type === 'date' ? this.getTodayDate() : '');
                         });
+                        // מטרה שהיא קופה -> קישור לקופה (כמו בהוספה רגילה)
+                        const parsedBatchPurpose = this.parsePurposeSelection(transaction.purpose);
+                        transaction.purpose = parsedBatchPurpose.label || transaction.purpose || '';
+                        transaction.fundId = parsedBatchPurpose.isFund ? parsedBatchPurpose.fundId : null;
                         const amountField = this.batchTxType === 'commitments' ? 'commitmentAmount' : 'paymentAmount';
                         if (!transaction[amountField]) {errors.push(`שורה ${li + 1}: חסר סכום`); return;}
                         this.transactions.unshift(this.sanitize(transaction));
+                        if (transaction.fundId) this.syncTransactionToFund(transaction.transactionId);
                         addedCount++;
                     });
                     if (addedCount > 0) {this.saveTransactionsData(); this.filterHomeTransactions(); this.renderTable(); this.batchTxString = ''; this.ui.batchTxOpen = false;}
@@ -8463,7 +8568,7 @@
                         Swal.fire('שגיאה', 'אין נתונים לייצוא', 'error');
                         return;
                     }
-                    const cols = this.worshipperMovementColumns || [];
+                    const cols = (this.worshipperMovementColumns || []).filter(c => !this.worshipperHiddenFields.includes(c.field));
                     const rows = this.worshipperTransactions.map(t => {
                         const rowData = {};
                         cols.forEach(col => {
