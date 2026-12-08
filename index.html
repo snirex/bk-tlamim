@@ -686,7 +686,7 @@
             border: 1px solid lightslategray;
             background: #f8f9fa;
         }
-        
+
         table.table-border td {
             border: 1px solid lightslategray;
         }
@@ -2327,21 +2327,29 @@
                             </button>
                         </div>
 
-                        <div id="worshipperTableContainer" class="content-card p-0 overflow-hidden" x-init="$nextTick(() => mountWorshipperTable())">
-                            <!-- סרגל כלים: הצגה/הסתרה של עמודות וגלילה/צמצום - כמו בריכוז תנועות -->
-                            <div class="table-toolbar no-print d-flex flex-wrap align-items-center gap-2 p-2">
-                                <span class="small fw-bold text-muted"><i class="fas fa-columns me-1"></i>עמודות:</span>
-                                <template x-for="col in worshipperMovementColumns" :key="col.columnId">
-                                    <button type="button" class="btn btn-sm rounded-pill px-2"
-                                        :class="worshipperHiddenFields.includes(col.field) ? 'btn-outline-secondary' : 'btn-primary'"
-                                        @click="toggleWorshipperColumn(col.field)" x-text="col.title"></button>
-                                </template>
-                                <button type="button" class="table-scroll-btn ms-auto" @click="toggleWorshipperScroll()">
-                                    <i class="fas" :class="worshipperScroll ? 'fa-compress-arrows-alt' : 'fa-expand-arrows-alt'"></i>
-                                    <span x-text="worshipperScroll ? 'צמצם' : 'גלילה'"></span>
-                                </button>
-                            </div>
-                            <div id="worshipperTabulator"></div>
+                        <div class="table-responsive" id="worshipperTableContainer">
+                            <table class="table table-sm text-center table-border" border="1">
+                                <thead>
+                                    <tr>
+                                        <template x-for="col in worshipperMovementColumns" :key="col.columnId">
+                                            <th x-text="col.title"></th>
+                                        </template>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="t in worshipperTransactions" :key="t.transactionId">
+                                        <tr>
+                                            <template x-for="col in worshipperMovementColumns" :key="col.columnId">
+                                                <td :class="[col.type === 'money' ? 'money-ltr' : '', col.field === 'difference' ? (t.difference > 0 ? 'text-danger fw-semibold' : (t.difference < 0 ? 'c-green fw-semibold' : '')) : '']"
+                                                    x-text="col.field === 'difference'
+                                                        ? (t.difference > 0 ? '-₪' + Math.abs(t.difference).toLocaleString() : (t.difference < 0 ? '+₪' + Math.abs(t.difference).toLocaleString() : '₪0'))
+                                                        : getWorshipperCellValue(t, col)">
+                                                </td>
+                                            </template>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
                             <div x-show="worshipperTransactions.length === 0" class="text-center text-muted py-4">
                                 אין תנועות להצגה
                             </div>
@@ -4867,9 +4875,6 @@
                 worshipperTransactions: [],
                 worshipperMovementColumns: [],
                 worshipperLoading: false,
-                worshipperTable: null, // טבלת Tabulator של מסך המתפלל
-                worshipperHiddenFields: [], // שדות של עמודות שהמתפלל הסתיר
-                worshipperScroll: false,
 
                 // קישור/כניסת מנהל בטלפון (OTP) - אופציונלי, נוסף לצד אימייל+סיסמה
                 adminLinkPhone: '',
@@ -6014,71 +6019,6 @@
                     }, 0);
                 },
 
-                // ═══ טבלת המתפלל: Tabulator עם אותן יכולות של ריכוז תנועות (מיון, הצגה/הסתרה של עמודות, עמודים, גלילה) ═══
-                // בכוונה בלי עמודות "מחק" ו"חובה" / "עבור אל" - אלה פעולות ניהול בלבד
-                _worshipperColDef(c) {
-                    const def = {title: c.title, field: c.field, responsive: 0, visible: !this.worshipperHiddenFields.includes(c.field)};
-                    const diffFmt = (cell) => {
-                        const num = Number(cell.getValue()) || 0;
-                        const el = cell.getElement();
-                        el.style.direction = 'ltr';
-                        el.style.unicodeBidi = 'embed';
-                        if (num > 0) {el.style.color = '#dc3545'; el.style.fontWeight = '600'; return '-₪' + num.toLocaleString();}
-                        if (num < 0) {el.style.color = '#28a745'; el.style.fontWeight = '600'; return '+₪' + Math.abs(num).toLocaleString();}
-                        return '₪0';
-                    };
-                    if (c.field === 'difference') {
-                        def.sorter = 'number'; def.formatter = diffFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = diffFmt;
-                    } else if (c.field === 'commitmentAmount') {
-                        def.sorter = 'number'; def.formatter = commitmentFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = commitmentFmt;
-                    } else if (c.field === 'paymentAmount') {
-                        def.sorter = 'number'; def.formatter = paymentFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = paymentFmt;
-                    } else if (c.type === 'money') {
-                        def.sorter = 'number'; def.formatter = moneyFmt; def.bottomCalc = 'sum'; def.bottomCalcFormatter = moneyFmt;
-                    } else if (c.type === 'date' || c.field === 'date') {
-                        def.sorter = 'string'; // תאריכים בפורמט ISO נמיינים נכון כמחרוזת
-                        def.formatter = (cell) => formatDate(cell.getValue());
-                    }
-                    return def;
-                },
-
-                mountWorshipperTable() {
-                    const el = document.getElementById('worshipperTabulator');
-                    if (!el || typeof Tabulator === 'undefined') return;
-                    if (this.worshipperTable) {
-                        try {this.worshipperTable.destroy();} catch (e) { }
-                        this.worshipperTable = null;
-                    }
-                    const data = (this.worshipperTransactions || []).map(t => ({
-                        ...t,
-                        difference: (Number(t.commitmentAmount) || 0) - (Number(t.paymentAmount) || 0)
-                    }));
-                    const cols = (this.worshipperMovementColumns || [])
-                        .filter(c => c.field && c.title)
-                        .map(c => this._worshipperColDef(c));
-                    this.worshipperTable = new Tabulator('#worshipperTabulator', {
-                        data: data,
-                        columns: cols,
-                        layout: this.worshipperScroll ? 'fitData' : 'fitColumns',
-                        responsiveLayout: this.worshipperScroll ? false : 'collapse',
-                        pagination: 'local', paginationSize: 100, paginationSizeSelector: [20, 50, 100, 200],
-                    });
-                },
-
-                toggleWorshipperColumn(field) {
-                    const i = this.worshipperHiddenFields.indexOf(field);
-                    const hide = i === -1;
-                    if (hide) this.worshipperHiddenFields.push(field);
-                    else this.worshipperHiddenFields.splice(i, 1);
-                    const col = this.worshipperTable ? this.worshipperTable.getColumn(field) : null;
-                    if (col) {hide ? col.hide() : col.show();}
-                },
-
-                toggleWorshipperScroll() {
-                    this.worshipperScroll = !this.worshipperScroll;
-                    this.mountWorshipperTable();
-                },
-
                 // כניסה אוטומטית למתפלל שכבר התחבר במכשיר הזה: ההתחברות של Firebase נשמרת בדפדפן,
                 // ורק צריך לטעון מחדש את חשבון/י המתפלל מהשרת - בלי לבקש טלפון או קוד SMS
                 async restoreWorshipperSession() {
@@ -6289,7 +6229,6 @@
                         : [{memberUniqueId: member.memberUniqueId, name: member.name, nickname: member.nickname || ''}];
                     this.isAdminPreview = true;
                     this.worshipperMode = true;
-                    this.$nextTick(() => this.mountWorshipperTable());
                 },
 
                 // מעבר בין חשבונות תוך כדי תצוגה מקדימה (בלי לקרוא לשרת)
@@ -7291,7 +7230,7 @@
                 },
                 async screenshotWorshipperTable() {
                     const name = this.worshipperMember?.name || 'מתפלל';
-                    const cols = (this.worshipperMovementColumns || []).filter(c => c.title && !this.worshipperHiddenFields.includes(c.field));
+                    const cols = (this.worshipperMovementColumns || []).filter(c => c.title);
                     if (!cols.length || !this.worshipperTransactions.length) {
                         Swal.fire('שגיאה', 'אין נתונים לצילום', 'error');
                         return;
@@ -7378,12 +7317,12 @@
                         wrap.remove();
                     }
                 },
-                // ═══ צילום טבלה (תבנית fn1): בונים טבלה חדשה מהנתונים ומייצאים PNG, בלי צילום מסך ═══
-                _shotTableInstance(containerId) {
-                    // מחזיר את טבלת Tabulator שנמצאת בפועל בתוך הקונטיינר שביקשו (ולא טבלה אחרת שנשמרה בזיכרון)
+                // Table capture (fn1 pattern): Construct a new table from the data and export it as a PNG (not  a screenshots).
+                shotTableInstance(containerId) {
+                    // Returns the Tabulator table actually located within the requested container (rather than another table stored in memory).
                     const container = document.getElementById(containerId);
                     if (!container) return null;
-                    const candidates = [this.fullPageTable, this.debtorsTable, this.currentTable, this.worshipperTable];
+                    const candidates = [this.fullPageTable, this.debtorsTable, this.currentTable];
                     for (const t of candidates) {
                         if (t && t.element && container.contains(t.element)) return t;
                     }
@@ -7498,7 +7437,7 @@
 
                 // כפתור המצלמה מעל כל הטבלאות: בונה טבלה חדשה מנתוני הטבלה ומייצא PNG
                 async screenshotTable(containerId, filename) {
-                    const table = this._shotTableInstance(containerId);
+                    const table = this.shotTableInstance(containerId);
                     if (!table) {Swal.fire('שגיאה', 'אין טבלה לצילום', 'error'); return;}
                     const cols = this._shotColumns(table);
                     // רק השורות שמוצגות כעת: אחרי סינון/מיון, ואם יש עימוד - רק העמוד הנוכחי
@@ -7818,7 +7757,7 @@
                     const linesAbove = (textBefore.match(/\n/g) || []).length;
                     const paddingTop = parseFloat(window.getComputedStyle(ta).paddingTop) || 8;
                     const caretY = rect.top + paddingTop + linesAbove * lineH - ta.scrollTop;
-                    const popH = 20;
+                    const popH = 220;
                     const y = (caretY + lineH + popH > window.innerHeight)
                         ? Math.max(4, caretY - popH - 2)
                         : caretY + lineH + 2;
@@ -8505,7 +8444,7 @@
                 // Export functions
                 async exportToExcel(tableId, filename) {
                     // הטבלה שמוצגת בפועל בקונטיינר המבוקש (ולא טבלה אחרת שנשמרה בזיכרון)
-                    const table = this._shotTableInstance(tableId);
+                    const table = this.shotTableInstance(tableId);
                     if (!table) {Swal.fire('שגיאה', 'אין טבלה לייצוא', 'error'); return;}
                     const fullName = `${filename}_${this.selectedMember?.name || ''}_${this.getTodayDate()}.xlsx`;
                     // תפיסת קובץ ה-Excel ש-Tabulator מייצר (במקום הורדה אוטומטית)
@@ -8572,7 +8511,7 @@
                         Swal.fire('שגיאה', 'אין נתונים לייצוא', 'error');
                         return;
                     }
-                    const cols = (this.worshipperMovementColumns || []).filter(c => !this.worshipperHiddenFields.includes(c.field));
+                    const cols = this.worshipperMovementColumns || [];
                     const rows = this.worshipperTransactions.map(t => {
                         const rowData = {};
                         cols.forEach(col => {
@@ -8614,7 +8553,7 @@
                     // Tabulator מרנדר רק חלק מהשורות/העמודות (גלילה וירטואלית) - לכן ב-PDF בונים טבלה מלאה מהנתונים
                     let tableHtml = element.outerHTML;
                     let useLandscape = false;
-                    const tabInst = this._shotTableInstance(tableId);
+                    const tabInst = this.shotTableInstance(tableId);
                     if (tabInst) {
                         const esc = v => this.escapeHtml(String(v ?? ''));
                         const cols = this._shotColumns(tabInst);
