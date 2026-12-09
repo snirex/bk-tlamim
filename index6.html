@@ -3522,6 +3522,10 @@
                                                     :class="index === config.movementColumns.length - 1 ? 'invisible' : ''"><i
                                                         class="fas fa-chevron-down"></i></span>
                                             </div>
+                                            <select class="form-select form-select-sm w-auto" x-model="col.field" :disabled="col.fixed"
+                                                @change="saveConfigData()" title="השדה שהעמודה מציגה. עמודות באותו שדה מציגות אותם נתונים">
+                                                <template x-for="f in fieldChoices(col)" :key="f.key"><option :value="f.key" x-text="f.title"></option></template>
+                                            </select>
                                             <label class="form-check form-check-inline m-0 text-nowrap"
                                                 title="קובע אם העמודה תוצג למתפלל שמתחבר באמצעות SMS">
                                                 <input type="checkbox" class="form-check-input"
@@ -3548,7 +3552,29 @@
                             </div>
                         </div>
 
-                        <!-- עמודות התחייבויות -->
+                        <!-- שדות משותפים -->
+                        <div class="content-card">
+                            <div class="section-header" @click="ui.fieldsOpen = !ui.fieldsOpen">
+                                <h6 class="mb-0 fw-bold">שדות משותפים</h6>
+                                <i class="fas c-sec" :class="ui.fieldsOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                            </div>
+                            <div class="section-body" :class="{ collapsed: !ui.fieldsOpen }">
+                                <p class="small c-sec mt-3 mb-2">עמודות שמקושרות לאותו שדה מציגות את אותם נתונים בכל הטבלאות. שינוי שם כאן משנה את הכותרת של כל העמודות המקושרות.</p>
+                                <div class="list-group mb-2">
+                                    <template x-for="f in fieldChoices()" :key="f.key">
+                                        <div class="list-group-item d-flex gap-2 p-2 align-items-center">
+                                            <input type="text" class="form-control form-control-sm" :value="f.title"
+                                                @change="renameField(f.key, $event.target.value)">
+                                            <small class="c-sec text-nowrap" x-text="fieldUsageText(f.key)"></small>
+                                            <button class="btn btn-sm text-danger" @click="deleteField(f.key)"
+                                                :disabled="!canDeleteField(f.key)" title="מחיקת שדה שאינו בשימוש"><i class="fas fa-trash"></i></button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+<!-- עמודות התחייבויות -->
                         <div class="content-card">
                             <div class="section-header" @click="ui.obOpen = !ui.obOpen">
                                 <h6 class="mb-0 fw-bold">עמודות התחייבויות</h6>
@@ -3575,6 +3601,10 @@
                                                     <option value="money">כסף</option>
                                                     <option value="date">תאריך</option>
                                                     <option value="list">רשימה</option>
+                                                </select>
+                                                <select class="form-select form-select-sm w-auto" x-model="col.field" :disabled="col.fixed"
+                                                    @change="saveConfigData()" title="השדה שהעמודה מציגה. עמודות באותו שדה מציגות אותם נתונים">
+                                                    <template x-for="f in fieldChoices(col)" :key="f.key"><option :value="f.key" x-text="f.title"></option></template>
                                                 </select>
                                                 <button @click="deleteColumn('commitment', index)" class="btn btn-sm"
                                                     :class="col.fixed ? 'text-secondary' : 'text-danger'"
@@ -3621,6 +3651,10 @@
                                                     <option value="money">כסף</option>
                                                     <option value="date">תאריך</option>
                                                     <option value="list">רשימה</option>
+                                                </select>
+                                                <select class="form-select form-select-sm w-auto" x-model="col.field" :disabled="col.fixed"
+                                                    @change="saveConfigData()" title="השדה שהעמודה מציגה. עמודות באותו שדה מציגות אותם נתונים">
+                                                    <template x-for="f in fieldChoices(col)" :key="f.key"><option :value="f.key" x-text="f.title"></option></template>
                                                 </select>
                                                 <button @click="deleteColumn('payment', index)" class="btn btn-sm"
                                                     :class="col.fixed ? 'text-secondary' : 'text-danger'"
@@ -4849,6 +4883,53 @@
         }
         // ===== END DEMO MODE setup =====
 
+        // ═══ שדות משותפים: מזהה פנימי באנגלית (נשמר בנתונים), שם בעברית (לתצוגה) ═══
+        const SHARED_FIELD_BASE = ['reference', 'purpose', 'paymentMethod'];
+        const SHARED_FIELD_BASE_TITLES = {reference: 'פרטים', purpose: 'מטרת התשלום', paymentMethod: 'אופן תשלום'};
+        const COLUMN_SECTIONS = [
+            {key: 'commitmentColumns', label: 'התחייבויות'},
+            {key: 'paymentColumns', label: 'תשלומים'},
+            {key: 'movementColumns', label: 'ריכוז תנועות'},
+            {key: 'worshipperColumns', label: 'תצוגת מתפלל'}
+        ];
+
+        // ממיר הגדרות ותנועות מגרסה ישנה (שדות בשם field_<timestamp>) למבנה schemaVersion 2.
+        // עמודה בשם "פרטים" מקבלת את השדה המשותף reference; שאר השדות מקבלים custom_N.
+        // אם בתנועה יש ערך גם בשדה הישן וגם בשדה החדש, הערך הישן נשאר במקומו כדי שלא יאבד.
+        function migrateConfigToSchemaV2(config, transactions) {
+            if (!config || (config.schemaVersion || 1) >= 2) return false;
+            const txs = Array.isArray(transactions) ? transactions : [];
+            const titles = {...(config.fieldTitles || {})};
+            const map = {};
+            const usedNew = new Set(Object.keys(titles));
+            let refTaken = false, n = 0;
+            ['commitmentColumns', 'paymentColumns', 'movementColumns', 'worshipperColumns', 'obligationColumns'].forEach(key => (config[key] || []).forEach(c => {
+                if (!c.field || !c.field.startsWith('field_')) return;
+                if (!(c.field in map)) {
+                    let target;
+                    if (c.title === 'פרטים' && !refTaken) {target = 'reference'; refTaken = true;}
+                    else {do {n++; target = 'custom_' + n;} while (usedNew.has(target));}
+                    usedNew.add(target);
+                    map[c.field] = target;
+                }
+                c.field = map[c.field];
+                if (!titles[c.field]) titles[c.field] = c.title;
+            }));
+            SHARED_FIELD_BASE.forEach(k => {if (!titles[k]) titles[k] = SHARED_FIELD_BASE_TITLES[k];});
+            const isEmpty = v => v === undefined || v === null || v === '';
+            txs.forEach(t => Object.keys(map).forEach(oldKey => {
+                if (!(oldKey in t)) return;
+                const newKey = map[oldKey];
+                if (isEmpty(t[oldKey])) {delete t[oldKey]; return;}
+                if (isEmpty(t[newKey])) {t[newKey] = t[oldKey]; delete t[oldKey];}
+            }));
+            // שדות ישנים ריקים שאינם מוגדרים בשום עמודה - מיותרים, מוסרים
+            txs.forEach(t => Object.keys(t).forEach(k => {if (k.startsWith('field_') && !(k in map) && isEmpty(t[k])) delete t[k];}));
+            config.fieldTitles = titles;
+            config.schemaVersion = 2;
+            return true;
+        }
+
         function synagogueApp() {
             return {
                 // Authentication
@@ -4988,6 +5069,7 @@
                     payOpen: false,
                     movOpen: false,
                     fieldsOpen: false,
+                    fieldsOpen: false,
                     adminPhoneOpen: false,
                     adminPwdOpen: false,
                     googleDriveOpen: false,
@@ -5121,6 +5203,8 @@
                         folderId: '',
                         folderName: 'גיבויי בית הכנסת'
                     },
+                    schemaVersion: 2,
+                    fieldTitles: {reference: 'פרטים', purpose: 'מטרת התשלום', paymentMethod: 'אופן תשלום'},
                     commitmentColumns: [
                         {columnId: 'ob_date', title: 'תאריך', field: 'commitmentDate', type: 'date', fixed: true},
                         {columnId: 'ob_purpose', title: 'מטרת תשלום', field: 'purpose', type: 'list', options: 'תרומה שנתית,תרומה חודשית,עליה לתורה,הנצחה,אחר', fixed: true},
@@ -5989,6 +6073,7 @@
                     const oblAmt = Number(t.commitmentAmount) || 0;
                     const payAmt = Number(t.paymentAmount) || 0;
                     return {
+                        ...t,
                         transactionId: t.transactionId,
                         transactionType: t.transactionType,
                         date: t.commitmentDate || t.paymentDate || '',
@@ -6425,10 +6510,87 @@
                     return this.config.movementColumns;
                 },
 
-                addColumn(type) {
-                    const ts = Date.now();
-                    const col = {columnId: `col_${ts}`, title: 'עמודה חדשה', field: `field_${ts}`, type: 'text', fixed: false};
-                    this._getColArray(type).push(col);
+                // ═══ שדות משותפים ═══
+                fieldChoices(col) {
+                    const titles = this.config.fieldTitles || {};
+                    const keys = [...SHARED_FIELD_BASE];
+                    Object.keys(titles).forEach(k => {if (!keys.includes(k)) keys.push(k);});
+                    COLUMN_SECTIONS.forEach(({key}) => (this.config[key] || []).forEach(c => {
+                        if (c.field && c.field.startsWith('custom_') && !keys.includes(c.field)) keys.push(c.field);
+                    }));
+                    const titleFromColumns = k => {
+                        for (const {key} of COLUMN_SECTIONS) {
+                            const c = (this.config[key] || []).find(x => x.field === k);
+                            if (c) return c.title;
+                        }
+                        return '';
+                    };
+                    const list = keys.map(k => ({key: k, title: titles[k] || SHARED_FIELD_BASE_TITLES[k] || titleFromColumns(k) || k}));
+                    if (col && col.field && !list.some(f => f.key === col.field)) list.push({key: col.field, title: col.title || col.field});
+                    return list;
+                },
+
+                fieldUsage(key) {
+                    const used = [];
+                    COLUMN_SECTIONS.forEach(({key: sec, label}) => {
+                        if ((this.config[sec] || []).some(c => c.field === key)) used.push(label);
+                    });
+                    return used;
+                },
+
+                fieldUsageText(key) {
+                    const u = this.fieldUsage(key);
+                    return u.length ? 'בשימוש ב: ' + u.join(', ') : 'לא בשימוש';
+                },
+
+                canDeleteField(key) {
+                    return !SHARED_FIELD_BASE.includes(key) && this.fieldUsage(key).length === 0;
+                },
+
+                renameField(key, title) {
+                    const t = String(title || '').trim();
+                    if (!t) return;
+                    this.config.fieldTitles = {...(this.config.fieldTitles || {}), [key]: t};
+                    COLUMN_SECTIONS.forEach(({key: sec}) => (this.config[sec] || []).forEach(c => {if (c.field === key) c.title = t;}));
+                    this.saveConfigData();
+                },
+
+                deleteField(key) {
+                    if (!this.canDeleteField(key)) return;
+                    const ft = {...(this.config.fieldTitles || {})};
+                    delete ft[key];
+                    this.config.fieldTitles = ft;
+                    this.saveConfigData();
+                },
+
+                async addColumn(type) {
+                    const esc = v => this.escapeHtml(String(v ?? ''));
+                    const linkable = this.fieldChoices();
+                    const opts = linkable.map(f => `<option value="${esc(f.key)}">${esc(f.title)}</option>`).join('')
+                        + `<option value="__new__">שדה חדש (נתונים נפרדים)</option>`;
+                    const result = await Swal.fire({
+                        title: 'הוספת עמודה',
+                        html: `<input type="text" id="newColTitle" class="swal2-input" placeholder="שם העמודה, למשל: פרטים">
+                               <label class="d-block mb-2 mt-3">מקושר לשדה:</label>
+                               <select id="newColField" class="swal2-select">${opts}</select>
+                               <div class="fs-sm c-sec mt-2">עמודות שמקושרות לאותו שדה מציגות אותם נתונים, גם בטבלאות אחרות (למשל "פרטים" בהתחייבויות ובתשלומים).</div>`,
+                        showCancelButton: true,
+                        confirmButtonText: 'הוסף',
+                        cancelButtonText: 'ביטול',
+                        preConfirm: () => {
+                            const title = document.getElementById('newColTitle').value.trim();
+                            if (!title) {Swal.showValidationMessage('יש להזין שם לעמודה'); return false;}
+                            return {title, field: document.getElementById('newColField').value};
+                        }
+                    });
+                    if (!result.isConfirmed) return;
+                    let field = result.value.field;
+                    if (field === '__new__') {
+                        const nums = linkable.map(f => f.key).filter(k => k.startsWith('custom_')).map(k => Number(k.slice(7))).filter(x => !isNaN(x));
+                        field = 'custom_' + ((nums.length ? Math.max(...nums) : 0) + 1);
+                        this.config.fieldTitles = {...(this.config.fieldTitles || {}), [field]: result.value.title};
+                    }
+                    this._getColArray(type).push({columnId: `col_${Date.now()}`, title: result.value.title, field, type: 'text', fixed: false});
                     this.saveConfigData();
                 },
 
@@ -6858,6 +7020,7 @@
                         if (configRes.status === 'fulfilled' && configRes.value.exists()) {
                             this._suppressConfigSave = true;
                             this.config = {...this.config, ...configRes.value.data()};
+                            if (migrateConfigToSchemaV2(this.config, this.transactions)) {this.saveConfigData(); this.saveTransactionsData();}
                             this.$nextTick(() => {setTimeout(() => {this._suppressConfigSave = false;}, 50);});
                         }
 
@@ -8233,6 +8396,7 @@
                         const oblAmt = Number(t.commitmentAmount) || 0;
                         const payAmt = Number(t.paymentAmount) || 0;
                         return {
+                            ...t,
                             transactionId: t.transactionId,
                             transactionType: t.transactionType,
                             date: t.commitmentDate || t.paymentDate || '',
@@ -8738,7 +8902,7 @@
 
                             const saves = [];
                             if (backup.members) {this.members = backup.members; saves.push(this.saveMembersData());}
-                            if (backup.transactions) {this.transactions = backup.transactions; saves.push(this.saveTransactionsData());}
+                            migrateConfigToSchemaV2(backup.config, backup.transactions); if (backup.transactions) {this.transactions = backup.transactions; saves.push(this.saveTransactionsData());}
                             if (backup.config) {this.config = {...backup.config, googleDrive: this.config.googleDrive}; if (!this.config.googleDrive) this.config.googleDrive = {clientId: '', folderId: '', folderName: 'גיבויי בית הכנסת'}; saves.push(this.saveConfigData());}
                             if (backup.funds) {this.funds = backup.funds; saves.push(this.saveFunds());}
                             if (backup.paymentPurposes) {this.paymentPurposes = backup.paymentPurposes; saves.push(this.savePaymentPurposes());}
@@ -9621,7 +9785,7 @@
                         const backup = typeof content === 'string' ? JSON.parse(content) : content;
                         const saves = [];
                         if (backup.members) {this.members = backup.members; saves.push(this.saveMembersData());}
-                        if (backup.transactions) {this.transactions = backup.transactions; saves.push(this.saveTransactionsData());}
+                        migrateConfigToSchemaV2(backup.config, backup.transactions); if (backup.transactions) {this.transactions = backup.transactions; saves.push(this.saveTransactionsData());}
                         if (backup.config) {this.config = {...backup.config, googleDrive: this.config.googleDrive}; if (!this.config.googleDrive) this.config.googleDrive = {clientId: '', folderId: '', folderName: 'גיבויי בית הכנסת'}; saves.push(this.saveConfigData());}
                         if (backup.funds) {this.funds = backup.funds; saves.push(this.saveFunds());}
                         if (backup.paymentPurposes) {this.paymentPurposes = backup.paymentPurposes; saves.push(this.savePaymentPurposes());}
