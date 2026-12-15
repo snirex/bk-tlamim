@@ -3542,49 +3542,58 @@
                             <div class="section-body" :class="{ collapsed: !ui.movOpen }">
                                 <div class="list-group mb-2 mt-3">
                                     <template x-for="(col, index) in config.movementColumns" :key="col.columnId">
-                                        <div class="list-group-item d-flex gap-2 p-2 align-items-center">
-                                            <div class="d-flex flex-column">
-                                                <span class="move-btn" @click="moveColumn('movement', index, -1)"
-                                                    :class="index === 0 ? 'invisible' : ''"><i
-                                                        class="fas fa-chevron-up"></i></span>
-                                                <span class="move-btn" @click="moveColumn('movement', index, 1)"
-                                                    :class="index === config.movementColumns.length - 1 ? 'invisible' : ''"><i
-                                                        class="fas fa-chevron-down"></i></span>
+                                        <div class="list-group-item p-2">
+                                            <!-- שורה ראשונה: פקדים ראשיים + כפתור מחיקה -->
+                                            <div class="d-flex gap-2 align-items-center">
+                                                <div class="d-flex flex-column">
+                                                    <span class="move-btn" @click="moveColumn('movement', index, -1)"
+                                                        :class="index === 0 ? 'invisible' : ''"><i
+                                                            class="fas fa-chevron-up"></i></span>
+                                                    <span class="move-btn" @click="moveColumn('movement', index, 1)"
+                                                        :class="index === config.movementColumns.length - 1 ? 'invisible' : ''"><i
+                                                            class="fas fa-chevron-down"></i></span>
+                                                </div>
+                                                <label class="form-check form-check-inline m-0 text-nowrap"
+                                                    title="קובע אם העמודה תוצג למתפלל שמתחבר באמצעות SMS">
+                                                    <input type="checkbox" class="form-check-input"
+                                                        :checked="col.showToWorshipper !== false"
+                                                        @change="col.showToWorshipper = $event.target.checked; saveConfigData()">
+                                                    <span class="form-check-label small">הצג למתפלל</span>
+                                                </label>
+                                                <input type="text" x-model="col.title" class="form-control form-control-sm"
+                                                    @change="saveConfigData()">
+                                                <select x-model="col.type" class="form-select form-select-sm"
+                                                    @change="saveConfigData()" :disabled="col.fixed">
+                                                    <option value="text">טקסט</option>
+                                                    <option value="money">כסף</option>
+                                                    <option value="date">תאריך</option>
+                                                </select>
+                                                <button @click="deleteColumn('movement', index)" class="btn btn-sm ms-auto"
+                                                    :class="col.fixed ? 'text-secondary' : 'text-danger'"
+                                                    :disabled="col.fixed"><i class="fas fa-trash"></i></button>
                                             </div>
-                                            <label class="form-check form-check-inline m-0 text-nowrap"
-                                                title="קובע אם העמודה תוצג למתפלל שמתחבר באמצעות SMS">
-                                                <input type="checkbox" class="form-check-input"
-                                                    :checked="col.showToWorshipper !== false"
-                                                    @change="col.showToWorshipper = $event.target.checked; saveConfigData()">
-                                                <span class="form-check-label small">הצג למתפלל</span>
-                                            </label>
-                                            <input type="text" x-model="col.title" class="form-control form-control-sm"
-                                                @change="saveConfigData()">
-                                            <select x-model="col.type" class="form-select form-select-sm"
-                                                @change="saveConfigData()" :disabled="col.fixed">
-                                                <option value="text">טקסט</option>
-                                                <option value="money">כסף</option>
-                                                <option value="date">תאריך</option>
-                                            </select>
-                                            <div class="d-flex flex-column" x-show="col.type === 'text'">
-                                                <small class="c-sec text-nowrap">בהתחייבויות</small>
-                                                <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של התחייבויות" @change="col.sources = {...(col.sources || {}), commitments: $event.target.value}; saveConfigData()">
-                                                <template x-for="o in fieldSourceOptions()" :key="'commitments' + o.value">
-                                                    <option :value="o.value" :selected="((col.sources || {}).commitments || '') === o.value" x-text="o.label"></option>
-                                                </template>
-                                            </select>
+
+                                            <!-- שורה שנייה: בהתחייבויות / בתשלומים -->
+                                            <div class="d-flex gap-2 mt-2" x-show="col.type === 'text'">
+                                                <div class="d-flex flex-column flex-1">
+                                                    <small class="c-sec text-nowrap">שדה תואם בהתחייבויות</small>
+                                                    <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של התחייבויות"
+                                                        @change="col.sources = {...(col.sources || {}), commitments: $event.target.value}; saveConfigData()">
+                                                        <template x-for="o in fieldSourceOptions()" :key="'commitments' + o.value">
+                                                            <option :value="o.value" :selected="((col.sources || {}).commitments || '') === o.value" x-text="o.label"></option>
+                                                        </template>
+                                                    </select>
+                                                </div>
+                                                <div class="d-flex flex-column flex-1">
+                                                    <small class="c-sec text-nowrap">שדה תואם בתשלומים</small>
+                                                    <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של תשלומים"
+                                                        @change="col.sources = {...(col.sources || {}), payments: $event.target.value}; saveConfigData()">
+                                                        <template x-for="o in fieldSourceOptions()" :key="'payments' + o.value">
+                                                            <option :value="o.value" :selected="((col.sources || {}).payments || '') === o.value" x-text="o.label"></option>
+                                                        </template>
+                                                    </select>
+                                                </div>
                                             </div>
-                                            <div class="d-flex flex-column" x-show="col.type === 'text'">
-                                                <small class="c-sec text-nowrap">בתשלומים</small>
-                                                <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של תשלומים" @change="col.sources = {...(col.sources || {}), payments: $event.target.value}; saveConfigData()">
-                                                <template x-for="o in fieldSourceOptions()" :key="'payments' + o.value">
-                                                    <option :value="o.value" :selected="((col.sources || {}).payments || '') === o.value" x-text="o.label"></option>
-                                                </template>
-                                            </select>
-                                            </div>
-                                            <button @click="deleteColumn('movement', index)" class="btn btn-sm"
-                                                :class="col.fixed ? 'text-secondary' : 'text-danger'"
-                                                :disabled="col.fixed"><i class="fas fa-trash"></i></button>
                                         </div>
                                     </template>
                                 </div>
