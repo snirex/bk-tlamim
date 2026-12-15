@@ -3566,18 +3566,22 @@
                                                 <option value="money">כסף</option>
                                                 <option value="date">תאריך</option>
                                             </select>
-                                            <select class="form-select form-select-sm w-auto" x-show="col.type === 'text'"
-                                                title="השדה שמוצג בעמודה זו בתנועות של התחייבויות" @change="col.sources = {...(col.sources || {}), commitments: $event.target.value}; saveConfigData()">
+                                            <div class="d-flex flex-column" x-show="col.type === 'text'">
+                                                <small class="c-sec text-nowrap">בהתחייבויות</small>
+                                                <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של התחייבויות" @change="col.sources = {...(col.sources || {}), commitments: $event.target.value}; saveConfigData()">
                                                 <template x-for="o in fieldSourceOptions()" :key="'commitments' + o.value">
                                                     <option :value="o.value" :selected="((col.sources || {}).commitments || '') === o.value" x-text="o.label"></option>
                                                 </template>
                                             </select>
-                                            <select class="form-select form-select-sm w-auto" x-show="col.type === 'text'"
-                                                title="השדה שמוצג בעמודה זו בתנועות של תשלומים" @change="col.sources = {...(col.sources || {}), payments: $event.target.value}; saveConfigData()">
+                                            </div>
+                                            <div class="d-flex flex-column" x-show="col.type === 'text'">
+                                                <small class="c-sec text-nowrap">בתשלומים</small>
+                                                <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של תשלומים" @change="col.sources = {...(col.sources || {}), payments: $event.target.value}; saveConfigData()">
                                                 <template x-for="o in fieldSourceOptions()" :key="'payments' + o.value">
                                                     <option :value="o.value" :selected="((col.sources || {}).payments || '') === o.value" x-text="o.label"></option>
                                                 </template>
                                             </select>
+                                            </div>
                                             <button @click="deleteColumn('movement', index)" class="btn btn-sm"
                                                 :class="col.fixed ? 'text-secondary' : 'text-danger'"
                                                 :disabled="col.fixed"><i class="fas fa-trash"></i></button>
