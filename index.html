@@ -3504,6 +3504,35 @@
                             </div>
                         </div>
 
+                        <!-- כינויים לשדות -->
+                        <div class="content-card">
+                            <div class="section-header" @click="ui.aliasOpen = !ui.aliasOpen">
+                                <h6 class="mb-0 fw-bold">כינויים לשדות</h6>
+                                <i class="fas c-sec" :class="ui.aliasOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                            </div>
+                            <div class="section-body" :class="{ collapsed: !ui.aliasOpen }">
+                                <div class="list-group mb-2 mt-3">
+                                    <template x-for="(key, alias) in (config.fieldAliases || {})" :key="alias">
+                                        <div class="list-group-item d-flex gap-2 p-2 align-items-center">
+                                            <span class="fw-semibold" dir="ltr" x-text="alias"></span>
+                                            <span class="small c-sec" dir="ltr" x-text="'← ' + key"></span>
+                                            <button @click="removeFieldAlias(alias)" class="btn btn-sm text-danger ms-auto"><i class="fas fa-trash"></i></button>
+                                        </div>
+                                    </template>
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap mb-2">
+                                    <input type="text" dir="ltr" placeholder="english_name" class="form-control form-control-sm w-auto" x-model="aliasDraft.name">
+                                    <select class="form-select form-select-sm w-auto" x-model="aliasDraft.key">
+                                        <template x-for="o in fieldSourceOptions().filter(o => o.value)" :key="'alias' + o.value">
+                                            <option :value="o.value" x-text="o.label"></option>
+                                        </template>
+                                    </select>
+                                    <button @click="addFieldAlias()" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i>הוסף כינוי</button>
+                                </div>
+                                <small class="d-block c-sec">כינוי הוא שם קובע באנגלית לשדה קיים. אפשר לשייך אותו לעמודות בריכוז התנועות.</small>
+                            </div>
+                        </div>
+
                         <!-- עמודות ריכוז תנועות -->
                         <div class="content-card">
                             <div class="section-header" @click="ui.movOpen = !ui.movOpen">
@@ -3536,6 +3565,18 @@
                                                 <option value="text">טקסט</option>
                                                 <option value="money">כסף</option>
                                                 <option value="date">תאריך</option>
+                                            </select>
+                                            <select class="form-select form-select-sm w-auto" x-show="col.type === 'text'"
+                                                title="השדה שמוצג בעמודה זו בתנועות של התחייבויות" @change="col.sources = {...(col.sources || {}), commitments: $event.target.value}; saveConfigData()">
+                                                <template x-for="o in fieldSourceOptions()" :key="'commitments' + o.value">
+                                                    <option :value="o.value" :selected="((col.sources || {}).commitments || '') === o.value" x-text="o.label"></option>
+                                                </template>
+                                            </select>
+                                            <select class="form-select form-select-sm w-auto" x-show="col.type === 'text'"
+                                                title="השדה שמוצג בעמודה זו בתנועות של תשלומים" @change="col.sources = {...(col.sources || {}), payments: $event.target.value}; saveConfigData()">
+                                                <template x-for="o in fieldSourceOptions()" :key="'payments' + o.value">
+                                                    <option :value="o.value" :selected="((col.sources || {}).payments || '') === o.value" x-text="o.label"></option>
+                                                </template>
                                             </select>
                                             <button @click="deleteColumn('movement', index)" class="btn btn-sm"
                                                 :class="col.fixed ? 'text-secondary' : 'text-danger'"
@@ -4874,6 +4915,7 @@
                 worshipperMember: null,
                 worshipperTransactions: [],
                 worshipperMovementColumns: [],
+                aliasDraft: {name: '', key: ''},
                 worshipperLoading: false,
 
                 // קישור/כניסת מנהל בטלפון (OTP) - אופציונלי, נוסף לצד אימייל+סיסמה
@@ -4987,6 +5029,7 @@
                     obOpen: false,
                     payOpen: false,
                     movOpen: false,
+                    aliasOpen: false,
                     fieldsOpen: false,
                     adminPhoneOpen: false,
                     adminPwdOpen: false,
@@ -5121,6 +5164,7 @@
                         folderId: '',
                         folderName: 'גיבויי בית הכנסת'
                     },
+                    fieldAliases: {commitDetails: 'field_1778961120183'},
                     commitmentColumns: [
                         {columnId: 'ob_date', title: 'תאריך', field: 'commitmentDate', type: 'date', fixed: true},
                         {columnId: 'ob_purpose', title: 'מטרת תשלום', field: 'purpose', type: 'list', options: 'תרומה שנתית,תרומה חודשית,עליה לתורה,הנצחה,אחר', fixed: true},
@@ -6423,6 +6467,59 @@
                     if (type === 'movement') return this.config.movementColumns;
                     if (type === 'worshipper') return this.config.worshipperColumns;
                     return this.config.movementColumns;
+                },
+
+                // ═══ כינויים לשדות (שם קובע באנגלית שמצביע על שדה מאוחסן) ═══
+                resolveFieldKey(key) {
+                    const aliases = this.config.fieldAliases || {};
+                    return aliases[key] || key;
+                },
+
+                movementSourceKey(col, txType) {
+                    const src = col.sources || {};
+                    const k = txType === 'commitments' ? src.commitments : src.payments;
+                    return k ? this.resolveFieldKey(k) : col.field;
+                },
+
+                fieldSourceOptions() {
+                    const opts = [{value: '', label: 'ברירת מחדל (שם העמודה)'}];
+                    Object.keys(this.config.fieldAliases || {}).forEach(a => {
+                        opts.push({value: a, label: 'כינוי: ' + a});
+                    });
+                    const seen = new Set();
+                    [...(this.config.commitmentColumns || []), ...(this.config.paymentColumns || [])].forEach(c => {
+                        if (c.field && !seen.has(c.field)) {
+                            seen.add(c.field);
+                            opts.push({value: c.field, label: (c.title || c.field) + ' (' + c.field + ')'});
+                        }
+                    });
+                    return opts;
+                },
+
+                addFieldAlias() {
+                    const name = (this.aliasDraft.name || '').trim();
+                    const key = this.aliasDraft.key;
+                    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) {
+                        Swal.fire({icon: 'error', title: 'שם לא תקין', text: 'שם באנגלית בלבד, בלי רווחים, מתחיל באות', confirmButtonText: 'אישור'});
+                        return;
+                    }
+                    if (!key) return;
+                    this.config.fieldAliases = {...(this.config.fieldAliases || {}), [name]: key};
+                    this.aliasDraft = {name: '', key: ''};
+                    this.saveConfigData();
+                },
+
+                removeFieldAlias(alias) {
+                    const inUse = (this.config.movementColumns || []).some(c =>
+                        c.sources && (c.sources.commitments === alias || c.sources.payments === alias));
+                    if (inUse) {
+                        Swal.fire({icon: 'warning', title: 'הכינוי בשימוש', text: 'יש עמודה שמשתמשת בכינוי הזה. שנו את השיוך שלה לפני המחיקה.', confirmButtonText: 'אישור'});
+                        return;
+                    }
+                    const a = {...(this.config.fieldAliases || {})};
+                    delete a[alias];
+                    this.config.fieldAliases = a;
+                    this.saveConfigData();
                 },
 
                 addColumn(type) {
@@ -8243,6 +8340,16 @@
                             paymentAmount: payAmt,
                             difference: oblAmt - payAmt
                         };
+                    });
+                    // ═══ שיוך שדות לפי סוג טבלה: עמודה יכולה לקרוא שדה אחר בהתחייבויות ובתשלומים ═══
+                    const computedMov = new Set(['date', 'commitmentAmount', 'paymentAmount', 'difference']);
+                    movementsData.forEach((row, i) => {
+                        const t = memberTransactions[i];
+                        (this.config.movementColumns || []).forEach(c => {
+                            if (!c.sources || computedMov.has(c.field)) return;
+                            const v = t[this.movementSourceKey(c, t.transactionType)];
+                            row[c.field] = (v === undefined || v === null) ? '' : v;
+                        });
                     });
                     const allMovFields = ['date', 'purpose', 'paymentType', 'reference', 'commitmentAmount', 'paymentAmount', 'difference'];
                     const activeFields = (this.config.movementColumns || []).map(c => c.field);
