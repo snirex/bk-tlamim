@@ -2322,7 +2322,7 @@
 
                         <!-- כפתור ייצוא יחיד - פותח חלון עם אפשרויות הייצוא -->
                         <div class="d-flex justify-content-start mb-2 no-print">
-                            <button @click="openExportMenu({pdf: () => exportToPDF('worshipperTableContainer', 'ריכוז_תנועות_' + (worshipperMember?.name || 'מתפלל')), excel: () => exportWorshipperToExcel(), image: () => screenshotWorshipperTable(), print: () => window.print()})" class="btn btn-sm btn-primary">
+                            <button @click="openExportMenu({pdf: () => exportToPDF('worshipperTableContainer', 'ריכוז_תנועות_' + (worshipperMember?.name || 'מתפלל')), excel: () => exportWorshipperToExcel(), image: () => screenshotTable(null, 'ריכוז_תנועות_' + (worshipperMember?.name || 'מתפלל'), true), print: () => window.print()})" class="btn btn-sm btn-primary">
                                 <i class="fas fa-file-export me-1"></i> ייצוא
                             </button>
                         </div>
@@ -7338,95 +7338,6 @@
                         }
                     });
                 },
-                async screenshotWorshipperTable() {
-                    const name = this.worshipperMember?.name || 'מתפלל';
-                    const cols = (this.worshipperMovementColumns || []).filter(c => c.title);
-                    if (!cols.length || !this.worshipperTransactions.length) {
-                        Swal.fire('שגיאה', 'אין נתונים לצילום', 'error');
-                        return;
-                    }
-                    Swal.fire({title: 'מצלם טבלה...', allowOutsideClick: false, didOpen: () => Swal.showLoading()});
-
-                    const balance = this.getWorshipperBalance();
-                    const balanceText = (balance < 0 ? 'יתרת זכות: ' : 'יתרת חובה: ') + Math.abs(balance).toLocaleString() + ' ₪';
-
-                    // בונים את הטבלה מהנתונים (ולא משכפלים את הטבלה במסך) - רק העמודות הנחוצות, בלי עמודות ריקות
-                    const wrap = document.createElement('div');
-                    wrap.className = 'ws-shot';
-                    wrap.setAttribute('dir', 'rtl');
-                    wrap.style.cssText = 'position:fixed;left:-100000px;top:0;display:inline-block;background:#fff;color:#000;padding:20px;';
-
-                    const style = document.createElement('style');
-                    style.textContent =
-                        '.ws-shot, .ws-shot * { color:#000 !important; background-color:transparent !important; font-family:Arial,sans-serif; }' +
-                        '.ws-shot .ws-shot-title { font-size:18px; font-weight:bold; text-align:center; margin-bottom:6px; }' +
-                        '.ws-shot .ws-shot-balance { font-size:16px; font-weight:bold; text-align:right; margin-bottom:10px; }' +
-                        '.ws-shot table { border-collapse:collapse; width:auto; }' +
-                        '.ws-shot th, .ws-shot td { padding:6px 12px; white-space:nowrap; text-align:right; border:none; }' +
-                        '.ws-shot th { font-weight:bold; border-bottom:1px solid #999 !important; }' +
-                        '.ws-shot td { border-bottom:1px solid #e0e0e0 !important; }' +
-                        '.ws-shot .ws-ltr { direction:ltr; unicode-bidi:embed; }';
-                    wrap.appendChild(style);
-
-                    const title = document.createElement('div');
-                    title.className = 'ws-shot-title';
-                    title.textContent = 'שם המתפלל: ' + name;
-                    const bal = document.createElement('div');
-                    bal.className = 'ws-shot-balance';
-                    bal.textContent = balanceText;
-                    wrap.appendChild(title);
-                    wrap.appendChild(bal);
-
-                    const table = document.createElement('table');
-                    const hr = table.createTHead().insertRow();
-                    cols.forEach(col => {
-                        const th = document.createElement('th');
-                        th.textContent = col.title;
-                        hr.appendChild(th);
-                    });
-                    const tbody = table.createTBody();
-                    this.worshipperTransactions.forEach(t => {
-                        const tr = tbody.insertRow();
-                        cols.forEach(col => {
-                            const td = tr.insertCell();
-                            if (col.field === 'difference') {
-                                td.textContent = t.difference > 0 ? '-₪' + Math.abs(t.difference).toLocaleString() : (t.difference < 0 ? '+₪' + Math.abs(t.difference).toLocaleString() : '₪0');
-                            } else {
-                                td.textContent = this.getWorshipperCellValue(t, col);
-                            }
-                            if (col.type === 'money') td.classList.add('ws-ltr');
-                        });
-                    });
-                    wrap.appendChild(table);
-                    document.body.appendChild(wrap);
-
-                    try {
-                        await new Promise(r => setTimeout(r, 80));
-                        const canvas = await html2canvas(wrap, {
-                            scale: 2,
-                            useCORS: true,
-                            backgroundColor: '#ffffff',
-                            logging: false,
-                            width: wrap.scrollWidth,
-                            height: wrap.scrollHeight,
-                            windowWidth: wrap.scrollWidth + 100,
-                            onclone: (doc) => {
-                                const w = doc.querySelector('.ws-shot');
-                                if (w) { w.style.left = '0px'; w.style.position = 'absolute'; }
-                            }
-                        });
-                        Swal.close();
-                        const pngBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-                        if (!pngBlob) throw new Error('יצירת התמונה נכשלה');
-                        await this.deliverFile(pngBlob, 'ריכוז_תנועות_' + name + '_' + this.getTodayDate() + '.png', {icon: 'fa-image', kindLabel: 'התמונה'});
-                    } catch (e) {
-                        Swal.close();
-                        console.error('worshipper screenshot error', e);
-                        Swal.fire({icon: 'error', title: 'שגיאה בצילום הטבלה', text: e.message || ''});
-                    } finally {
-                        wrap.remove();
-                    }
-                },
                 // Table capture (fn1 pattern): Construct a new table from the data and export it as a PNG (not  a screenshots).
                 shotTableInstance(containerId) {
                     // Returns the Tabulator table actually located within the requested container (rather than another table stored in memory).
@@ -7471,58 +7382,99 @@
                     return (raw === undefined || raw === null) ? '' : String(raw);
                 },
 
-                // בונה טבלה נקייה בעיצוב הדפסה (שחור על לבן) ומחזיר PNG - זהה לשיטה של fn1
-                async _buildShotPng({header, title, columns, rows}) {
+                // ייצוא טבלה ל-PNG - פונקציה אחת למנהל (טבלת Tabulator) ולמתפלל (worshipper=true)
+                async screenshotTable(containerId, filename, worshipper = false) {
+                    Swal.fire({title: 'מצלם טבלה...', allowOutsideClick: false, didOpen: () => Swal.showLoading()});
                     const wrap = document.createElement('div');
-                    wrap.className = 'ws-shot';
-                    wrap.setAttribute('dir', 'rtl');
-                    wrap.style.cssText = 'position:fixed;left:-100000px;top:0;display:inline-block;background:#fff;color:#000;padding:20px;';
-
-                    const style = document.createElement('style');
-                    style.textContent =
-                        '.ws-shot, .ws-shot * { color:#000 !important; background-color:transparent !important; font-family:Arial,sans-serif; }' +
-                        '.ws-shot .ws-shot-header { font-size:22px; font-weight:bold; text-align:center; margin-bottom:4px; }' +
-                        '.ws-shot .ws-shot-title { font-size:18px; font-weight:bold; text-align:center; margin-bottom:10px; }' +
-                        '.ws-shot table { border-collapse:collapse; width:auto; }' +
-                        '.ws-shot th, .ws-shot td { padding:6px 12px; white-space:nowrap; text-align:right; border:none; }' +
-                        '.ws-shot th { font-weight:bold; border-bottom:1px solid #999 !important; }' +
-                        '.ws-shot td { border-bottom:1px solid #e0e0e0 !important; }' +
-                        '.ws-shot .ws-ltr { direction:ltr; unicode-bidi:embed; }';
-                    wrap.appendChild(style);
-                    if (header) {
-                        const headerEl = document.createElement('div');
-                        headerEl.className = 'ws-shot-header';
-                        headerEl.textContent = header;
-                        wrap.appendChild(headerEl);
-                    }
-
-                    if (title) {
-                        const titleEl = document.createElement('div');
-                        titleEl.className = 'ws-shot-title';
-                        titleEl.textContent = title;
-                        wrap.appendChild(titleEl);
-                    }
-
-                    const table = document.createElement('table');
-                    const hr = table.createTHead().insertRow();
-                    columns.forEach(col => {
-                        const th = document.createElement('th');
-                        th.textContent = col.title;
-                        hr.appendChild(th);
-                    });
-                    const tbody = table.createTBody();
-                    rows.forEach(r => {
-                        const tr = tbody.insertRow();
-                        r.forEach(cell => {
-                            const td = tr.insertCell();
-                            td.textContent = cell.text;
-                            if (cell.ltr) td.classList.add('ws-ltr');
-                        });
-                    });
-                    wrap.appendChild(table);
-                    document.body.appendChild(wrap);
-
                     try {
+                        let cols, rows, medium = filename || 'טבלה', balance = '';
+                        if (worshipper) {
+                            cols = (this.worshipperMovementColumns || []).filter(c => c.title);
+                            if (!cols.length || !this.worshipperTransactions.length) throw new Error('אין נתונים לצילום');
+                            medium = this.worshipperMember?.name || 'מתפלל';
+                            const b = this.getWorshipperBalance();
+                            balance = (b < 0 ? 'יתרת זכות: ' : 'יתרת חובה: ') + Math.abs(b).toLocaleString() + ' ₪';
+                            rows = this.worshipperTransactions.map(t => cols.map(col => {
+                                if (col.field === 'difference') {
+                                    const d = Number(t.difference) || 0;
+                                    return {text: d > 0 ? '-₪' + d.toLocaleString() : d < 0 ? '+₪' + Math.abs(d).toLocaleString() : '₪0', ltr: true};
+                                }
+                                return {text: this.getWorshipperCellValue(t, col), ltr: col.type === 'money'};
+                            }));
+                        } else {
+                            const table = this.shotTableInstance(containerId);
+                            if (!table) throw new Error('אין טבלה לצילום');
+                            cols = this._shotColumns(table); // רק עמודות גלויות
+                            let data = (table.getData && table.getData('active')) || [];
+                            if (table.options && table.options.pagination && typeof table.getPage === 'function') {
+                                const page = table.getPage() || 1;
+                                const size = table.getPageSize() || data.length || 1;
+                                data = data.slice((page - 1) * size, page * size); // רק העמוד הנוכחי
+                            }
+                            if (!cols.length || !data.length) throw new Error('אין נתונים לצילום');
+                            rows = data.map(row => cols.map(def => {
+                                const text = this._shotCellText(def, row);
+                                return {text, ltr: /^[+\-₪\d]/.test(text)};
+                            }));
+                            medium = medium.replace(/_/g, ' ');
+                            if (containerId === 'movementsTable' && this.selectedMember) {
+                                const b = this.getMemberBalance(this.selectedMember.memberUniqueId);
+                                balance = (b < 0 ? 'יתרת זכות: ' : 'יתרת חובה: ') + Math.abs(b).toLocaleString() + ' ₪';
+                            }
+                        }
+
+                        wrap.className = 'ws-shot';
+                        wrap.setAttribute('dir', 'rtl');
+                        wrap.style.cssText = 'position:fixed;left:-100000px;top:0;display:inline-block;background:#fff;color:#000;padding:20px;';
+                        const style = document.createElement('style');
+                        style.textContent =
+                            '.ws-shot, .ws-shot * { color:#000 !important; background-color:transparent !important; font-family:Arial,sans-serif; }' +
+                            '.ws-shot .ws-big { font-size:24px; font-weight:bold; text-align:center; margin-bottom:6px; }' +
+                            '.ws-shot .ws-mid { font-size:18px; font-weight:bold; text-align:center; margin-bottom:6px; }' +
+                            '.ws-shot img { display:block; max-height:80px; max-width:240px; margin:0 auto 8px; }' +
+                            '.ws-shot table { border-collapse:collapse; margin:10px auto 0; }' +
+                            '.ws-shot th, .ws-shot td { padding:6px 12px; white-space:nowrap; text-align:right; border:none; }' +
+                            '.ws-shot th { font-weight:bold; border-bottom:1px solid #999 !important; }' +
+                            '.ws-shot td { border-bottom:1px solid #e0e0e0 !important; }' +
+                            '.ws-shot .ws-ltr { direction:ltr; unicode-bidi:embed; }';
+                        wrap.appendChild(style);
+
+                        const add = (cls, text) => {
+                            const el = document.createElement('div');
+                            el.className = cls;
+                            el.textContent = text;
+                            wrap.appendChild(el);
+                        };
+                        add('ws-big', (this.config && this.config.synagogueName) || 'ניהול בית הכנסת');
+                        if (this.config && this.config.synagogueLogo) {
+                            const img = document.createElement('img');
+                            img.src = this.config.synagogueLogo;
+                            wrap.appendChild(img);
+                        }
+                        add('ws-mid', medium);
+                        if (balance) add('ws-mid', balance);
+
+                        const table = document.createElement('table');
+                        const hr = table.createTHead().insertRow();
+                        cols.forEach(c => {
+                            const th = document.createElement('th');
+                            th.textContent = c.title;
+                            hr.appendChild(th);
+                        });
+                        const tbody = table.createTBody();
+                        rows.forEach(r => {
+                            const tr = tbody.insertRow();
+                            r.forEach(cell => {
+                                const td = tr.insertCell();
+                                td.textContent = cell.text;
+                                if (cell.ltr) td.classList.add('ws-ltr');
+                            });
+                        });
+                        wrap.appendChild(table);
+                        document.body.appendChild(wrap);
+
+                        const img = wrap.querySelector('img');
+                        if (img) await img.decode().catch(() => img.remove()); // תמונה שנכשלה לא תשבור את הצילום
                         await new Promise(r => setTimeout(r, 80));
                         const canvas = await html2canvas(wrap, {
                             scale: 2,
@@ -7532,52 +7484,21 @@
                             width: wrap.scrollWidth,
                             height: wrap.scrollHeight,
                             windowWidth: wrap.scrollWidth + 100,
-                            onclone: (doc) => {
+                            onclone: doc => {
                                 const w = doc.querySelector('.ws-shot');
                                 if (w) { w.style.left = '0px'; w.style.position = 'absolute'; }
                             }
                         });
+                        Swal.close();
                         const pngBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
                         if (!pngBlob) throw new Error('יצירת התמונה נכשלה');
-                        return pngBlob;
-                    } finally {
-                        wrap.remove();
-                    }
-                },
-
-                // כפתור המצלמה מעל כל הטבלאות: בונה טבלה חדשה מנתוני הטבלה ומייצא PNG
-                async screenshotTable(containerId, filename) {
-                    const table = this.shotTableInstance(containerId);
-                    if (!table) {Swal.fire('שגיאה', 'אין טבלה לצילום', 'error'); return;}
-                    const cols = this._shotColumns(table);
-                    // רק השורות שמוצגות כעת: אחרי סינון/מיון, ואם יש עימוד - רק העמוד הנוכחי
-                    let data = (table.getData && table.getData('active')) || [];
-                    if (table.options && table.options.pagination && typeof table.getPage === 'function') {
-                        const page = table.getPage() || 1;
-                        const size = table.getPageSize() || data.length || 1;
-                        data = data.slice((page - 1) * size, page * size);
-                    }
-                    if (!cols.length || !data.length) {Swal.fire('שגיאה', 'אין נתונים לצילום', 'error'); return;}
-
-                    Swal.fire({title: 'מצלם טבלה...', allowOutsideClick: false, didOpen: () => Swal.showLoading()});
-                    try {
-                        const rows = data.map(row => cols.map(def => {
-                            const text = this._shotCellText(def, row);
-                            return {text, ltr: /^[+\-₪\d]/.test(text)};
-                        }));
-                        const baseName = filename || 'טבלה';
-                        const pngBlob = await this._buildShotPng({
-                            header: (this.config && this.config.synagogueName) || 'ניהול בית הכנסת',
-                            title: baseName.replace(/_/g, ' '),
-                            columns: cols.map(c => ({title: c.title})),
-                            rows
-                        });
-                        Swal.close();
-                        await this.deliverFile(pngBlob, baseName + '_' + this.getTodayDate() + '.png', {icon: 'fa-image', kindLabel: 'התמונה'});
+                        await this.deliverFile(pngBlob, (filename || 'טבלה') + '_' + this.getTodayDate() + '.png', {icon: 'fa-image', kindLabel: 'התמונה'});
                     } catch (e) {
                         Swal.close();
                         console.error('screenshot error', e);
                         Swal.fire({icon: 'error', title: 'שגיאה בצילום הטבלה', text: e.message || ''});
+                    } finally {
+                        wrap.remove();
                     }
                 },
 
