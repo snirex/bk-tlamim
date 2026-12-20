@@ -6040,12 +6040,12 @@
                     ];
                 },
 
-                // הופך תנועה גולמית לשורת "ריכוז תנועות" - אותה לוגיקה בדיוק כמו
-                // renderMovementsTable, כדי שתצוגת המתפלל תהיה זהה למה שהמנהל רואה
+                // Converts raw movements into a "consolidated movements" row – using the same logic as renderMovementsTable,
+// including mapped columns (sources) derived from specific aliases or fields within commitments and payments.
                 toMovementRow(t) {
                     const oblAmt = Number(t.commitmentAmount) || 0;
                     const payAmt = Number(t.paymentAmount) || 0;
-                    return {
+                    const row = {
                         transactionId: t.transactionId,
                         transactionType: t.transactionType,
                         date: t.commitmentDate || t.paymentDate || '',
@@ -6056,12 +6056,24 @@
                         paymentAmount: payAmt,
                         difference: oblAmt - payAmt
                     };
+                    const computed = new Set(['date', 'commitmentAmount', 'paymentAmount', 'difference']);
+                    (this.config.movementColumns || []).forEach(col => {
+                        if (computed.has(col.field)) return;
+                        // A column without sources that already exists in the base row – do not overwrite it
+                        if (!col.sources && col.field in row) return;
+                        const v = t[this.movementSourceKey(col, t.transactionType)];
+                        row[col.field] = (v === undefined || v === null) ? '' : v;
+                    });
+                    return row;
                 },
 
-                // ערך תא בודד בטבלת המתפלל, לפי הגדרת העמודה (title/field/type)
+                // A single cell value in the worshipper table, based on the column definition (title/field/type)
                 getWorshipperCellValue(t, col) {
                     if (col.field === 'date') return formatDate(t.date);
-                    const val = t[col.field];
+                    // First, the translated value based on 'sources'; if that is unavailable, then the direct field from the column.
+                    const key = col.sources ? this.movementSourceKey(col, t.transactionType) : col.field;
+                    let val = t[key];
+                    if (val === undefined || val === null) val = t[col.field];
                     if (col.type === 'money') {
                         return (val === undefined || val === null || val === '' || Number(val) === 0) ? '' : Number(val).toLocaleString();
                     }
@@ -6076,7 +6088,7 @@
                     }, 0);
                 },
 
-                // כניסה אוטומטית למתפלל שכבר התחבר במכשיר הזה: ההתחברות של Firebase נשמרת בדפדפן,
+                // כניסה אוטומטית למתפלל שכבר התחבר במכשיר הזה: ההתחברות של פיירבייס נשמרת בדפדפן,
                 // ורק צריך לטעון מחדש את חשבון/י המתפלל מהשרת - בלי לבקש טלפון או קוד SMS
                 async restoreWorshipperSession() {
                     this.worshipperLoading = true;
@@ -6095,7 +6107,7 @@
                             this.authStep = 'select';
                         }
                     } catch (err) {
-                        // ההתחברות שמורה אך לא תקפה יותר - נשארים במסך הטלפון הרגיל
+                        // The login is saved but no longer valid – remaining on the standard phone screen
                         console.warn('restoreWorshipperSession failed:', err);
                     } finally {
                         this.worshipperLoading = false;
@@ -6124,11 +6136,11 @@
                 },
 
                 // ═══════════════════════════════════════════════════════════════
-                // קישור טלפון לחשבון מנהל - מאפשר להיכנס עם קוד SMS במקום סיסמה.
-                // משתמש ב-linkWithCredential כדי לחבר את מספר הטלפון לאותו חשבון
-                // Firebase Auth (אותו UID!) שכבר מחובר עם אימייל/סיסמה - כך שהכניסה
-                // הבאה עם אותו טלפון תיכנס ישירות לאותו חשבון מנהל, בלי שום שינוי
-                // בהרשאות/בנתיבי הנתונים.
+                // Linking a phone number to an admin account – enables sign-in via an SMS code instead of a password.
+                // Uses `linkWithCredential` to associate the phone number with the same Firebase Auth account
+                // (same UID!) already linked to an email/password. This ensures that subsequent sign-ins
+                // using the same phone number will log the user directly into that same admin account,
+                // with no changes to permissions or data paths.
                 // ═══════════════════════════════════════════════════════════════
                 async sendAdminPhoneLinkOtp() {
                     const digits = String(this.adminLinkPhone || '').replace(/\D/g, '');
@@ -6171,10 +6183,11 @@
                     }
                     try {
                         Swal.fire({title: 'מקשר...', allowOutsideClick: false, didOpen: () => Swal.showLoading()});
-                        // ⚠️ שימו לב: כאן לא קוראים ל-confirm() (שהיה יוצר משתמש חדש/מתחבר
-                        // כמשתמש אחר) - במקום זה בונים credential מה-verificationId וקוראים
-                        // ל-linkWithCredential על המשתמש המחובר כרגע (המנהל), כדי לצרף את
-                        // הטלפון לאותו חשבון בדיוק.
+                        // ⚠️ Note: We do not call confirm() here (which would create a new user or sign in
+                        // as a different user). Instead, we construct a credential from the
+                        // verificationId and call linkWithCredential on the currently signed-in
+                        // user (the administrator), in order to link the phone number to that
+                        // exact same account.
                         const credential = window.fsMethods.PhoneAuthProvider.credential(
                             this.adminLinkConfirmation.verificationId, this.adminLinkCode
                         );
@@ -6222,7 +6235,7 @@
                     this.adminPwdSaving = true;
                     try {
                         Swal.fire({title: 'מעדכן סיסמה...', allowOutsideClick: false, didOpen: () => Swal.showLoading()});
-                        // אימות מחדש עם הסיסמה הנוכחית (דרישה של Firebase לפני שינוי סיסמה)
+                        // Re-authentication with the current password (a Firebase requirement before changing the password)
                         const cred = window.fsMethods.EmailAuthProvider.credential(user.email, current);
                         await window.fsMethods.reauthenticateWithCredential(user, cred);
                         await window.fsMethods.updatePassword(user, next);
