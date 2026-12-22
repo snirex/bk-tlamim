@@ -5162,14 +5162,14 @@
                 summaryColorMode: true,
 
                 // ═══ kupot - FUNDS ═══
-                fundEditingId: null,
-                fundEditingName: '',
-                fundEditingNotes: '',
-                funds: [],
-                newFundName: '',
-                newFundNotes: '',
-                selectedFund: null,
-                showAddFundForm: false,
+                fundEditingId: null,
+                fundEditingName: '',
+                fundEditingNotes: '',
+                funds: [],
+                newFundName: '',
+                newFundNotes: '',
+                selectedFund: null,
+                showAddFundForm: false,
 
                 // ═══ Payment Purposes (Global list, shared by all cash registers) ═══
                 newPurposeName: '',
@@ -5279,10 +5279,10 @@
                 // Data
                 // אין לטעון נתוני מתפללים/תנועות מ-localStorage בשום מצב — רק מ-Firestore (או seed בדמו).
                 members: [],
-                currentTable: null,
-                dataLoaded: false,
-                newEntry: {},
-                transactions: [],
+                currentTable: null,
+                dataLoaded: false,
+                newEntry: {},
+                transactions: [],
 
                 // Batch IntelliSense state (managed directly in DOM now — see _batchPopupItems/_batchActiveIdx)
                 _batchPopupItems: [],
@@ -5329,6 +5329,17 @@
 
 
                     const params = new URLSearchParams(window.location.hash.substring(1));
+
+                    // Catch unhandled errors on the login screen / worshipper view and log them too
+                    if (!this._globalErrorHooked) {
+                        this._globalErrorHooked = true;
+                        window.addEventListener('unhandledrejection', (e) => {
+                            if (this.worshipperMode || !this.isLoggedIn) this.logErrorToFirestore('UNHANDLED_REJECTION', e.reason || {}, {worshipperMode: this.worshipperMode});
+                        });
+                        window.addEventListener('error', (e) => {
+                            if (this.worshipperMode || !this.isLoggedIn) this.logErrorToFirestore('UNCAUGHT_ERROR', {message: e.message}, {file: e.filename, line: e.lineno});
+                        });
+                    }
 
                     // קישור ישיר למתפלל: תומך גם ב-?phone=... וגם ב-#phone=...
                     // בפתיחת קישור כזה, ממלאים את הטלפון ושולחים קוד אימות אוטומטית
@@ -5827,25 +5838,34 @@
                     return '+' + cleaned;
                 },
 
-                // פונקציה לשמירת לוג שגיאות אוטומטי ב-Firestore
-                // פונקציית תיעוד אוטומטית ושקטה של שגיאות ב-Firestore
+                // Masks phone numbers for logs: keeps only the last 3 digits
+                maskPhone(phone) {
+                    const digits = String(phone || '').replace(/\D/g, '');
+                    return digits ? '*'.repeat(Math.max(0, digits.length - 3)) + digits.slice(-3) : '';
+                },
+
+                // Writes an error record to the Firestore "error_logs" collection (read by the daily digest email).
+                // Never throws, so logging can never break the flow that called it.
                 logErrorToFirestore(actionType, errorObj, extraData = {}) {
                     try {
                         if (!window.db || !window.fsMethods) return;
-
-                        // שמירת רשומה חדשה באוסף error_logs
-                        const errorRef = window.fsMethods.collection(window.db, 'error_logs');
-                        window.fsMethods.addDoc(errorRef, {
-                            action: actionType,                              // סוג הפעולה (לדוגמה: PHONE_AUTH_SEND_SMS)
-                            errorCode: errorObj.code || 'UNKNOWN_CODE',     // קוד השגיאה הרשמי של Firebase
-                            errorMessage: errorObj.message || String(errorObj), // תיאור התקלה המלא
-                            userAgent: navigator.userAgent,                 // דגם הטלפון/המכשיר, מערכת ההפעלה והדפדפן
-                            url: window.location.href,                      // הכתובת/URL שבה התרחשה התקלה
-                            timestamp: new Date().toISOString(),            // הזמן המדויק שבו אירעה השגיאה
-                            extra: extraData                                // מכיל את פרטי המתפלל (מספר טלפון, שם אם קיים)
-                        });
+                        const err = errorObj || {};
+                        const extra = {...extraData};
+                        if (extra.inputPhone) extra.inputPhone = this.maskPhone(extra.inputPhone);
+                        if (extra.formattedPhone) extra.formattedPhone = this.maskPhone(extra.formattedPhone);
+                        window.fsMethods.addDoc(window.fsMethods.collection(window.db, 'error_logs'), {
+                            source: 'worshipper',
+                            action: actionType,
+                            errorCode: err.code || 'UNKNOWN_CODE',
+                            errorMessage: String(err.message || err).slice(0, 500),
+                            userAgent: navigator.userAgent,
+                            // Origin + path only, so a ?phone= deep link never ends up in the log
+                            url: window.location.origin + window.location.pathname,
+                            timestamp: new Date().toISOString(),
+                            extra
+                        }).catch(e => console.error('Failed to write log to Firestore:', e));
                     } catch (e) {
-                        console.error("Failed to write log to Firestore:", e);
+                        console.error('Failed to write log to Firestore:', e);
                     }
                 },
 
@@ -5912,7 +5932,7 @@
                         Swal.close();
 
                         // 🟢 תיעוד אוטומטי ב-Firestore של כל הפרטים על המתפלל והשגיאה
-                        logErrorToFirestore('PHONE_AUTH_SEND_SMS', err, {
+                        this.logErrorToFirestore('PHONE_AUTH_SEND_SMS', err, {
                             inputPhone: this.worshipperPhone,   // מספר הטלפון כפי שהקליד המתפלל
                             formattedPhone: phoneFormatted      // המספר בפורמט הבינלאומי שנשלח ל-Firebase
                         });
@@ -6019,6 +6039,7 @@
                         await this.confirmationResult.confirm(this.otpCode);
                     } catch (err) {
                         console.error('confirm() error:', err.code, err.message);
+                        this.logErrorToFirestore('PHONE_AUTH_VERIFY_CODE', err, {inputPhone: this.worshipperPhone});
                         Swal.close();
                         this.otpCode = '';
                         this._lastAutoOtp = '';
@@ -6047,8 +6068,9 @@
                         Swal.close();
                         const members = (result.data && result.data.members) || [];
                         if (members.length === 0) {
+                            this.logErrorToFirestore('NO_ACCOUNT_FOUND', {code: 'no-account', message: 'Phone number is not linked to any member'}, {inputPhone: this.worshipperPhone});
                             Swal.fire('לא נמצא חשבון', 'מספר הטלפון לא נמצא במערכת בית הכנסת. פנה לגבאי.', 'warning');
-                            await window.fsMethods.signOut(window.auth);
+                            try {await window.fsMethods.signOut(window.auth);} catch (e) {console.warn('signOut failed:', e);}
                             return;
                         }
                         this.matchedWorshippers = members;
@@ -6059,6 +6081,7 @@
                         }
                     } catch (err) {
                         console.error('listMyMembers error:', err.code, err.message);
+                        this.logErrorToFirestore('LIST_MY_MEMBERS', err, {inputPhone: this.worshipperPhone});
                         Swal.close();
                         Swal.fire(
                             'האימות הצליח, אך טעינת הנתונים נכשלה',
@@ -6082,6 +6105,7 @@
                         this.otpCode = '';
                     } catch (err) {
                         console.error('selectWorshipperAccount error:', err);
+                        this.logErrorToFirestore('GET_MEMBER_DATA', err, {memberUniqueId: member && member.memberUniqueId});
                         Swal.fire('שגיאה', 'לא ניתן לטעון את הנתונים כרגע, נסה שוב', 'error');
                     } finally {
                         this.worshipperLoading = false;
@@ -6155,7 +6179,8 @@
                         const result = await listMyMembers();
                         const members = (result.data && result.data.members) || [];
                         if (members.length === 0) {
-                            await window.fsMethods.signOut(window.auth);
+                            this.logErrorToFirestore('NO_ACCOUNT_FOUND', {code: 'no-account', message: 'Restored session has no linked member'}, {restored: true});
+                            try {await window.fsMethods.signOut(window.auth);} catch (e) {console.warn('signOut failed:', e);}
                             return;
                         }
                         this.matchedWorshippers = members;
@@ -6167,6 +6192,7 @@
                     } catch (err) {
                         // The login is saved but no longer valid – remaining on the standard phone screen
                         console.warn('restoreWorshipperSession failed:', err);
+                        this.logErrorToFirestore('RESTORE_SESSION', err, {});
                     } finally {
                         this.worshipperLoading = false;
                     }
@@ -10672,7 +10698,7 @@
                         const otherFundsHave = this.funds.some(f => f.id !== targetFund.id && Array.isArray(f.history) && f.history.some(h => this._txMatchesHistory(h, tx.transactionId)));
 
                         if (existing && existing.type === newType && !otherFundsHave) {
-                            // In-place update – preserves the ID and the name that was manually edited on the checkout page.
+                            // עדכון במקום - שומר על ה-id ועל שם שנערך ידנית בדף הקופה
                             const oldSigned = this._fundHistorySign(existing) * (Number(existing.amount) || 0);
                             const newSigned = (isPay ? -1 : 1) * amount;
                             existing.amount = amount;
@@ -10699,9 +10725,9 @@
                             targetFund.balance = (Number(targetFund.balance) || 0) + (isPay ? -amount : amount);
                             touched.add(targetFund.id);
                         }
-                        if (tx.fundId !== targetFund.id) tx.fundId = targetFund.id; // Normalization (e.g., an old link based on a name)
+                        if (tx.fundId !== targetFund.id) tx.fundId = targetFund.id; // נרמול (למשל קישור ישן לפי שם)
                     } else {
-                        // The transaction is no longer linked to the cash register (or has been deleted) – removing the action from the cash register.
+                        // התנועה כבר לא מקושרת לקופה (או נמחקה) - מסירים את הפעולה מהקופה
                         touched = this._removeTransactionFromFunds(transactionId);
                     }
 
@@ -10711,7 +10737,7 @@
                     }
                 },
 
-                // Saved for compatibility: Removes a linked action from all registers (commitment or payment) and saves
+                // נשמר לצורך תאימות: מסיר פעולה מקושרת מכל הקופות (התחייבות או תשלום) ושומר
                 removeCommitmentFromFund(transactionId) {
                     const touched = this._removeTransactionFromFunds(transactionId);
                     if (touched.size) {
@@ -10749,10 +10775,10 @@
 
             //init application
             const app = initializeApp(firebaseConfig);
-            // Automatic detection of long-polling connections: resolves slow or stuck connections caused by networks, proxies, and filtering software.
+            // זיהוי אוטומטי של חיבור long-polling: פותר חיבורים איטיים/תקועים ברשתות, פרוקסי ותוכנות סינון
             const db = initializeFirestore(app, {experimentalAutoDetectLongPolling: true});
             const auth = getAuth(app);
-            //The region must match the region where the Cloud Functions are deployed (functions/index.js -> REGION).
+            // האזור חייב להתאים לאזור שאליו פרוסות ה-Cloud Functions (functions/index.js -> REGION)
             const functions = getFunctions(app, 'me-west1');
 
             // Expose Firebase tools to the global window scope for Alpine.js
