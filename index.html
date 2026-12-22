@@ -2108,6 +2108,51 @@
             font-size: 13px;
             color: #666;
         }
+    
+        /* ═══Transaction Summary Columns — Card Design═══ */
+        .mov-col-list { display: flex; flex-direction: column; gap: 0.75rem; }
+        .mov-col-card {
+            background: var(--bg-main);
+            border: 1px solid var(--border-color);
+            border-right: 4px solid var(--primary-color);
+            border-radius: 10px;
+            padding: 0.75rem 0.9rem;
+            box-shadow: var(--shadow-sm);
+        }
+        .mov-col-card.is-custom { border-right-color: var(--accent-color); }
+        .mov-col-card.is-ob { border-right-color: #0d6efd; }
+        .mov-col-card.is-pay { border-right-color: #198754; }
+        .mov-col-toggle {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-top: 0.55rem;
+            padding: 0.25rem 0.1rem;
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            cursor: pointer;
+            text-align: start;
+        }
+        .mov-col-toggle:hover { color: var(--primary-color); }
+        .mov-col-mapping {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 0.4rem;
+            padding: 0.6rem 0.75rem;
+            border-radius: 8px;
+            background: rgba(44, 95, 125, 0.07);
+            border: 1px dashed rgba(44, 95, 125, 0.3);
+        }
+        [data-theme="dark"] .mov-col-mapping {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+        .mov-col-badge-ob { color: #0d6efd; font-weight: 600; }
+        .mov-col-badge-pay { color: #198754; font-weight: 600; }
     </style>
 
 </head>
@@ -3091,7 +3136,7 @@
                 </div>
             </div>
 
-            <!-- ══════════════════════════ דף דוחות ══════════════════════════ -->
+            <!-- ══════════════════════════ Reports Page ══════════════════════════ -->
             <div x-show="view === 'reports'" x-cloak>
                 <div class="page-header">
                     <h1 class="page-title mb-0"><i class="fas fa-file-alt"></i> מחולל דוחות</h1>
@@ -3242,7 +3287,7 @@
                 <div id="reportTable" class="content-card p-0 overflow-hidden"></div>
             </div>
 
-            <!-- ══════════════════════════ סיכום חובות ══════════════════════════ -->
+            <!-- ══════════════════════════ Summary of Debts ══════════════════════════ -->
             <div x-show="view === 'summary'" x-cloak>
                 <div class="page-header">
                     <h1 class="page-title mb-0"><i class="fas fa-chart-bar"></i> סיכום חובות כללי</h1>
@@ -3279,7 +3324,7 @@
                 <div class="row g-4">
                     <div class="col-md-7">
 
-                        <!-- שם ותמונה -->
+                        <!-- name and pic -->
                         <div class="content-card">
                             <div class="section-header" @click="ui.synagogueOpen = !ui.synagogueOpen">
                                 <h6 class="mb-0 fw-bold">🏛️ שם בית הכנסת ותמונה</h6>
@@ -3312,8 +3357,8 @@
                             </div>
                         </div>
 
-                        <!-- צבעים -->
-                        <!-- כניסת מנהל בטלפון (OTP) -->
+                        <!-- colors -->
+                        <!-- Manager login via phone (OTP) -->
                         <div class="content-card" x-show="!window.IS_DEMO">
                             <div class="section-header" @click="ui.adminPhoneOpen = !ui.adminPhoneOpen">
                                 <h6 class="mb-0 fw-bold">🔐 אפשרויות כניסה למנהל</h6>
@@ -3540,58 +3585,75 @@
                                 <i class="fas c-sec" :class="ui.movOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
                             </div>
                             <div class="section-body" :class="{ collapsed: !ui.movOpen }">
-                                <div class="list-group mb-2 mt-3">
+                                <div class="mov-col-list mb-2 mt-3">
                                     <template x-for="(col, index) in config.movementColumns" :key="col.columnId">
-                                        <div class="list-group-item p-2">
-                                            <!-- שורה ראשונה: פקדים ראשיים + כפתור מחיקה -->
-                                            <div class="d-flex gap-2 align-items-center">
+                                        <div class="mov-col-card" :class="!col.fixed ? 'is-custom' : ''">
+                                            <!-- שורה ראשונה: פקדים ראשיים -->
+                                            <div class="d-flex gap-2 align-items-center flex-wrap flex-sm-nowrap">
                                                 <div class="d-flex flex-column">
                                                     <span class="move-btn" @click="moveColumn('movement', index, -1)"
-                                                        :class="index === 0 ? 'invisible' : ''"><i
-                                                            class="fas fa-chevron-up"></i></span>
+                                                        :class="index === 0 ? 'invisible' : ''"><i class="fas fa-chevron-up"></i></span>
                                                     <span class="move-btn" @click="moveColumn('movement', index, 1)"
-                                                        :class="index === config.movementColumns.length - 1 ? 'invisible' : ''"><i
-                                                            class="fas fa-chevron-down"></i></span>
+                                                        :class="index === config.movementColumns.length - 1 ? 'invisible' : ''"><i class="fas fa-chevron-down"></i></span>
                                                 </div>
-                                                <label class="form-check form-check-inline m-0 text-nowrap"
+
+                                                <label class="form-check form-switch m-0 text-nowrap"
                                                     title="קובע אם העמודה תוצג למתפלל שמתחבר באמצעות SMS">
-                                                    <input type="checkbox" class="form-check-input"
+                                                    <input type="checkbox" class="form-check-input" role="switch"
                                                         :checked="col.showToWorshipper !== false"
                                                         @change="col.showToWorshipper = $event.target.checked; saveConfigData()">
                                                     <span class="form-check-label small">הצג למתפלל</span>
                                                 </label>
+
                                                 <input type="text" x-model="col.title" class="form-control form-control-sm"
-                                                    @change="saveConfigData()">
-                                                <select x-model="col.type" class="form-select form-select-sm"
+                                                    @change="saveConfigData()" placeholder="כותרת העמודה">
+
+                                                <select x-model="col.type" class="form-select form-select-sm" style="max-width: 110px;"
                                                     @change="saveConfigData()" :disabled="col.fixed">
                                                     <option value="text">טקסט</option>
                                                     <option value="money">כסף</option>
                                                     <option value="date">תאריך</option>
                                                 </select>
+
                                                 <button @click="deleteColumn('movement', index)" class="btn btn-sm ms-auto"
-                                                    :class="col.fixed ? 'text-secondary' : 'text-danger'"
-                                                    :disabled="col.fixed"><i class="fas fa-trash"></i></button>
+                                                    :class="col.fixed ? 'text-secondary opacity-50' : 'text-danger'"
+                                                    :disabled="col.fixed" :title="col.fixed ? 'עמודת מערכת קבועה' : 'מחק עמודה'">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
                                             </div>
 
-                                            <!-- שורה שנייה: בהתחייבויות / בתשלומים -->
-                                            <div class="d-flex gap-2 mt-2" x-show="col.type === 'text'">
-                                                <div class="d-flex flex-column flex-1">
-                                                    <small class="c-sec text-nowrap">שדה תואם בהתחייבויות</small>
-                                                    <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של התחייבויות"
-                                                        @change="col.sources = {...(col.sources || {}), commitments: $event.target.value}; saveConfigData()">
-                                                        <template x-for="o in fieldSourceOptions()" :key="'commitments' + o.value">
-                                                            <option :value="o.value" :selected="((col.sources || {}).commitments || '') === o.value" x-text="o.label"></option>
-                                                        </template>
-                                                    </select>
-                                                </div>
-                                                <div class="d-flex flex-column flex-1">
-                                                    <small class="c-sec text-nowrap">שדה תואם בתשלומים</small>
-                                                    <select class="form-select form-select-sm" title="השדה שמוצג בעמודה זו בתנועות של תשלומים"
-                                                        @change="col.sources = {...(col.sources || {}), payments: $event.target.value}; saveConfigData()">
-                                                        <template x-for="o in fieldSourceOptions()" :key="'payments' + o.value">
-                                                            <option :value="o.value" :selected="((col.sources || {}).payments || '') === o.value" x-text="o.label"></option>
-                                                        </template>
-                                                    </select>
+                                            <!-- מקור הנתונים: מקופל כברירת מחדל, נפתח אוטומטית כשיש שדה מותאם -->
+                                            <div x-show="col.type === 'text'">
+                                                <button type="button" class="mov-col-toggle" @click="toggleMap(col)"
+                                                    :aria-expanded="isMapOpen(col)">
+                                                    <i class="fas fa-link"></i>
+                                                    <span x-text="'מקור נתונים: ' + (hasCustomSource(col) ? 'מותאם' : 'אוטומטי')"></span>
+                                                    <i class="fas fa-chevron-down small" :class="isMapOpen(col) ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                                                </button>
+
+                                                <div class="mov-col-mapping" x-show="isMapOpen(col)" x-transition>
+                                                    <div class="d-flex flex-column flex-1">
+                                                        <small class="mov-col-badge-ob mb-1">
+                                                            <i class="fas fa-file-invoice me-1"></i>מקור בהתחייבויות
+                                                        </small>
+                                                        <select class="form-select form-select-sm"
+                                                            @change="col.sources = {...(col.sources || {}), commitments: $event.target.value}; saveConfigData()">
+                                                            <template x-for="o in fieldSourceOptions(col)" :key="'commitments' + o.value">
+                                                                <option :value="o.value" :selected="((col.sources || {}).commitments || '') === o.value" x-text="o.label"></option>
+                                                            </template>
+                                                        </select>
+                                                    </div>
+                                                    <div class="d-flex flex-column flex-1">
+                                                        <small class="mov-col-badge-pay mb-1">
+                                                            <i class="fas fa-coins me-1"></i>מקור בתשלומים
+                                                        </small>
+                                                        <select class="form-select form-select-sm"
+                                                            @change="col.sources = {...(col.sources || {}), payments: $event.target.value}; saveConfigData()">
+                                                            <template x-for="o in fieldSourceOptions(col)" :key="'payments' + o.value">
+                                                                <option :value="o.value" :selected="((col.sources || {}).payments || '') === o.value" x-text="o.label"></option>
+                                                            </template>
+                                                        </select>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -3609,9 +3671,9 @@
                                 <i class="fas c-sec" :class="ui.obOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
                             </div>
                             <div class="section-body" :class="{ collapsed: !ui.obOpen }">
-                                <div class="list-group mb-2 mt-3">
+                                <div class="mov-col-list mb-2 mt-3">
                                     <template x-for="(col, index) in config.commitmentColumns" :key="col.columnId">
-                                        <div class="list-group-item p-2">
+                                        <div class="mov-col-card is-ob">
                                             <div class="d-flex gap-2 align-items-center">
                                                 <div class="d-flex flex-column">
                                                     <span class="move-btn" @click="moveColumn('commitment', index, -1)"
@@ -3655,9 +3717,9 @@
                                 <i class="fas c-sec" :class="ui.payOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
                             </div>
                             <div class="section-body" :class="{ collapsed: !ui.payOpen }">
-                                <div class="list-group mb-2 mt-3">
+                                <div class="mov-col-list mb-2 mt-3">
                                     <template x-for="(col, index) in config.paymentColumns" :key="col.columnId">
-                                        <div class="list-group-item p-2">
+                                        <div class="mov-col-card is-pay">
                                             <div class="d-flex gap-2 align-items-center">
                                                 <div class="d-flex flex-column">
                                                     <span class="move-btn" @click="moveColumn('payment', index, -1)"
@@ -5034,29 +5096,29 @@
                 // UI State
                 darkMode: localStorage.getItem('synagogue_dark_mode') === 'true',
                 ui: {
-                    synagogueOpen: false,
-                    backupOpen: false,
-                    debtorsCollapsed: true,
-                    homeCollapsed: true,
-
-                    obOpen: false,
-                    payOpen: false,
-                    movOpen: false,
-                    aliasOpen: false,
-                    fieldsOpen: false,
+                    aboutOpen: false, // default: hiden
                     adminPhoneOpen: false,
                     adminPwdOpen: false,
-                    googleDriveOpen: false,
-                    homeSearchOpen: false,
-                    homeAddOpen: false,
+                    aliasOpen: false,
+                    backupOpen: false,
                     batchAddOpen: false,
                     batchTxOpen: false,
-                    restoreOpen: false,
-                    googleDriveBackupOpen: true,
+                    debtorsCollapsed: true,
+                    fieldsOpen: false,
                     filteredExportOpen: false,
+                    googleDriveBackupOpen: true,
+                    googleDriveOpen: false,
+                    homeAddOpen: false,
+                    homeCollapsed: true,
+                    homeSearchOpen: false,
                     importOpen: false,
+                    mapToggle: {}, //Manual opening state of the "data source" by 'columnId'
+                    movOpen: false,
+                    obOpen: false,
+                    payOpen: false,
                     reportsParamsCollapsed: true,
-                    aboutOpen: false, // ברירת מחדל: מוסתר
+                    restoreOpen: false,
+                    synagogueOpen: false,
                 },
                 // Search strings for tables
                 debtorsSearch: '',
@@ -5081,14 +5143,14 @@
                     this.tableScrollMode = this.config.tableScrollModes[tableId];
                     this.saveConfigData();
                 },
-                batchString: '',
-                batchTxString: '',
-                batchTxType: 'commitments',
-                batchActiveToken: 0,
-                backupPreviewText: null,
-                backupPreviewFilename: '',
-                backupHistory: [],
-                restoreHistory: [],
+                backupHistory: [],
+                backupPreviewFilename: '',
+                backupPreviewText: null,
+                batchActiveToken: 0,
+                batchString: '',
+                batchTxString: '',
+                batchTxType: 'commitments',
+                restoreHistory: [],
                 reportColumnDefs: [
                     {field: 'memberName', title: 'מתפלל', visible: true},
                     {field: 'date', title: 'תאריך', visible: true},
@@ -5100,28 +5162,24 @@
                 summaryColorMode: true,
 
                 // ═══ kupot - FUNDS ═══
-                funds: [],
-                selectedFund: null,
-                newFundName: '',
-                newFundNotes: '',
-                fundEditingId: null,
-                fundEditingName: '',
-                fundEditingNotes: '',
-                showAddFundForm: false,
+                fundEditingId: null,
+                fundEditingName: '',
+                fundEditingNotes: '',
+                funds: [],
+                newFundName: '',
+                newFundNotes: '',
+                selectedFund: null,
+                showAddFundForm: false,
 
-                // ═══ payment purposes - מטרות תשלום (רשימה גלובלית, משותפת לכל הקופות) ═══
-                paymentPurposes: [],
-                selectedPurpose: null,
-                newPurposeName: '',
-                newPurposeStartDate: '',
-                newPurposeNotes: '',
-                purposeEditingId: null,
-                showAddPurposeForm: false,
-                purposeEditingName: '',
-                purposeEditingNotes: '',
-                purposeEditingStartDate: '',
-                purposeRangeFrom: '',
-                purposeRangeTo: '',
+                // ═══ Payment Purposes (Global list, shared by all cash registers) ═══
+                newPurposeName: '',
+                newPurposeNotes: '',
+                newPurposeStartDate: '',
+                paymentPurposes: [],
+                purposeEditingId: null,
+                purposeEditingName: '',
+                selectedPurpose: null,
+                showAddPurposeForm: false,
 
                 // Google Drive backup integration
                 // הדבק כאן פעם אחת את ה-Client ID המרכזי שלך (xxxx.apps.googleusercontent.com) - כל בתי הכנסת ישתמשו בו בלחיצה אחת
@@ -5142,26 +5200,26 @@
                 },
                 googleDriveConnected: false,
                 googleDriveConnecting: false,
-                driveAutoFailed: false, // הכניסה האוטומטית לדרייב נכשלה - רק אז מוצגת תזכורת החיבור
-                // תזכורת חיבור דרייב בדף הבית: זמן (ms) עד אליו התיבה מוסתרת (נשמר במכשיר זה בלבד)
+                driveAutoFailed: false, // Automatic sign-in to Drive failed – only then is the connection reminder displayed.
+                // Drive connection reminder on the homepage: Time (ms) until the box is hidden (saved on this device only)
                 driveBannerHiddenUntil: (() => {try {return Number(localStorage.getItem('synagogue_drive_banner_hidden_until')) || 0;} catch (e) {return 0;} })(),
-                googleDriveAccessToken: '',
-                googleDriveFiles: [],
-                googleDriveLoadingFiles: false,
-                googleDriveBackingUp: false,
-                googleDriveDownloadingId: '',
-                // דריסת קובץ הגיבוי הקיים בדרייב (ברירת מחדל: מסומן; הבחירה נשמרת במכשיר זה)
+                googleDriveAccessToken: '',
+                googleDriveBackingUp: false,
+                googleDriveDownloadingId: '',
+                googleDriveFiles: [],
+                googleDriveLoadingFiles: false,
+                // Overwrite the existing backup file on Drive (default: checked; the selection is saved on this device)
                 googleDriveOverwriteExisting: (() => {try {return localStorage.getItem('synagogue_drive_overwrite') !== '0';} catch (e) {return true;} })(),
                 googleDriveUserEmail: '',
 
                 _gisLoaded: false,
                 googleDriveNeedsClick: false,   // חיבור קיים בחשבון, אך במכשיר הזה נדרשת לחיצה אחת להפעלה
-                _driveTokenExpiry: 0,
-                _drivePending: null,
-                _driveClientIdUsed: '',
-                _driveAutoTried: false,
-                _driveTokenPromise: null,
-                _driveNotLinked: false,   // השרת אישר שאין הרשאה קבועה -> הלחיצה הבאה פותחת חלון גוגל מיד (בלי await לפניו)
+                _driveAutoTried: false,
+                _driveClientIdUsed: '',
+                _driveNotLinked: false,   // השרת אישר שאין הרשאה קבועה -> הלחיצה הבאה פותחת חלון גוגל מיד (בלי await לפניו)
+                _drivePending: null,
+                _driveTokenExpiry: 0,
+                _driveTokenPromise: null,
 
                 // Print sessions
                 printSessions: JSON.parse(localStorage.getItem('synagogue_print_sessions')) || [],
@@ -5221,10 +5279,10 @@
                 // Data
                 // אין לטעון נתוני מתפללים/תנועות מ-localStorage בשום מצב — רק מ-Firestore (או seed בדמו).
                 members: [],
-                transactions: [],
-                dataLoaded: false,
-                newEntry: {},
-                currentTable: null,
+                currentTable: null,
+                dataLoaded: false,
+                newEntry: {},
+                transactions: [],
 
                 // Batch IntelliSense state (managed directly in DOM now — see _batchPopupItems/_batchActiveIdx)
                 _batchPopupItems: [],
@@ -6507,8 +6565,28 @@
                     return k ? this.resolveFieldKey(k) : col.field;
                 },
 
-                fieldSourceOptions() {
-                    const opts = [{value: '', label: 'ברירת מחדל (שם העמודה)'}];
+                hasCustomSource(col) {
+                    const s = col.sources || {};
+                    return !!(s.commitments || s.payments);
+                },
+
+                // Default: collapsed; adjusted: expanded. Clicking toggles the state, and a manual selection takes precedence.
+                isMapOpen(col) {
+                    const m = this.ui.mapToggle || {};
+                    const k = col.columnId || col.field || col.title;
+                    if (k in m) return m[k];
+                    return this.hasCustomSource(col);
+                },
+
+                toggleMap(col) {
+                    if (!this.ui.mapToggle) this.ui.mapToggle = {};
+                    const k = col.columnId || col.field || col.title;
+                    this.ui.mapToggle[k] = !this.isMapOpen(col);
+                },
+
+                fieldSourceOptions(col) {
+                    const def = (col && col.field) ? 'אוטומטי (לפי שדה: ' + col.field + ')' : 'אוטומטי (לפי שם העמודה)';
+                    const opts = [{value: '', label: def}];
                     Object.keys(this.config.fieldAliases || {}).forEach(a => {
                         opts.push({value: a, label: 'כינוי: ' + a});
                     });
@@ -10594,7 +10672,7 @@
                         const otherFundsHave = this.funds.some(f => f.id !== targetFund.id && Array.isArray(f.history) && f.history.some(h => this._txMatchesHistory(h, tx.transactionId)));
 
                         if (existing && existing.type === newType && !otherFundsHave) {
-                            // עדכון במקום - שומר על ה-id ועל שם שנערך ידנית בדף הקופה
+                            // In-place update – preserves the ID and the name that was manually edited on the checkout page.
                             const oldSigned = this._fundHistorySign(existing) * (Number(existing.amount) || 0);
                             const newSigned = (isPay ? -1 : 1) * amount;
                             existing.amount = amount;
@@ -10621,9 +10699,9 @@
                             targetFund.balance = (Number(targetFund.balance) || 0) + (isPay ? -amount : amount);
                             touched.add(targetFund.id);
                         }
-                        if (tx.fundId !== targetFund.id) tx.fundId = targetFund.id; // נרמול (למשל קישור ישן לפי שם)
+                        if (tx.fundId !== targetFund.id) tx.fundId = targetFund.id; // Normalization (e.g., an old link based on a name)
                     } else {
-                        // התנועה כבר לא מקושרת לקופה (או נמחקה) - מסירים את הפעולה מהקופה
+                        // The transaction is no longer linked to the cash register (or has been deleted) – removing the action from the cash register.
                         touched = this._removeTransactionFromFunds(transactionId);
                     }
 
@@ -10633,7 +10711,7 @@
                     }
                 },
 
-                // נשמר לצורך תאימות: מסיר פעולה מקושרת מכל הקופות (התחייבות או תשלום) ושומר
+                // Saved for compatibility: Removes a linked action from all registers (commitment or payment) and saves
                 removeCommitmentFromFund(transactionId) {
                     const touched = this._removeTransactionFromFunds(transactionId);
                     if (touched.size) {
@@ -10671,10 +10749,10 @@
 
             //init application
             const app = initializeApp(firebaseConfig);
-            // זיהוי אוטומטי של חיבור long-polling: פותר חיבורים איטיים/תקועים ברשתות, פרוקסי ותוכנות סינון
+            // Automatic detection of long-polling connections: resolves slow or stuck connections caused by networks, proxies, and filtering software.
             const db = initializeFirestore(app, {experimentalAutoDetectLongPolling: true});
             const auth = getAuth(app);
-            // האזור חייב להתאים לאזור שאליו פרוסות ה-Cloud Functions (functions/index.js -> REGION)
+            //The region must match the region where the Cloud Functions are deployed (functions/index.js -> REGION).
             const functions = getFunctions(app, 'me-west1');
 
             // Expose Firebase tools to the global window scope for Alpine.js
