@@ -2524,7 +2524,7 @@
                     </div>
                     <div class="position-relative mb-2">
                         <input type="text" x-ref="quickAddNickname" x-model="nm.nickname"
-                            class="form-control form-control-sm" placeholder="כינוי (אנגלית וספרות, ללא רווחים)"
+                            class="form-control form-control-sm" placeholder="כינוי (אנגלית, ספרות, נקודה, קו חוצה (-) , קו תחתון _ ללא רווחים)"
                             @keydown.enter="if(nm.name.trim() !== '') { addMember(); quickAdd = false; $nextTick(() => document.getElementById('memberSearch').focus()); }">
                         <button x-show="nm.nickname" @click="nm.nickname = ''" type="button"
                             class="btn position-absolute top-50 end-0 translate-middle-y border-0 c-sec">&times;</button>
@@ -3095,7 +3095,7 @@
                         </div>
                         <!-- nickname: editable -->
                         <div class="col-md-6">
-                            <label class="small fw-bold mb-1">כינוי (אנגלית וספרות, ללא רווחים)</label>
+                            <label class="small fw-bold mb-1">כינוי (אנגלית, ספרות, נקודה, קו חוצה (-) , קו תחתון _ ללא רווחים)</label>
                             <input type="text" :value="selectedMember?.nickname || ''"
                                 @change="saveAccountNickname($event)" class="form-control" placeholder="כינוי...">
                         </div>
@@ -3804,7 +3804,7 @@
                             </div>
                             <!-- nickname - editable -->
                             <div class="mb-2">
-                                <label class="small fw-bold mb-1">כינוי (אנגלית וספרות, ללא רווחים)</label>
+                                <label class="small fw-bold mb-1">כינוי (אנגלית, ספרות, קו חוצה (-) , קו תחתון _ ללא רווחים)</label>
 
                                 <input type="text" x-model="editingMember.nickname" class="form-control form-control-sm"
                                     placeholder="כינוי...">
@@ -4011,7 +4011,7 @@
                                 <div class="form-check mb-2">
                                     <input class="form-check-input" type="checkbox" id="googleDriveOverwriteExisting"
                                         x-model="googleDriveOverwriteExisting"
-                                        @change="try { localStorage.setItem('synagogue_drive_overwrite', googleDriveOverwriteExisting ? '1' : '0') } catch (e) { }">
+                                        @change="saveDriveOverwritePref()">
                                     <label class="form-check-label small" for="googleDriveOverwriteExisting">
                                         דרוס קובץ גיבוי קיים (במקום ליצור קובץ חדש) - שם הקובץ:
                                         betkneset_backup_latest.json
@@ -5143,14 +5143,14 @@
                     this.tableScrollMode = this.config.tableScrollModes[tableId];
                     this.saveConfigData();
                 },
-                backupHistory: [],
-                backupPreviewFilename: '',
-                backupPreviewText: null,
-                batchActiveToken: 0,
-                batchString: '',
-                batchTxString: '',
-                batchTxType: 'commitments',
-                restoreHistory: [],
+                backupHistory: [],
+                backupPreviewFilename: '',
+                backupPreviewText: null,
+                batchActiveToken: 0,
+                batchString: '',
+                batchTxString: '',
+                batchTxType: 'commitments',
+                restoreHistory: [],
                 reportColumnDefs: [
                     {field: 'memberName', title: 'מתפלל', visible: true},
                     {field: 'date', title: 'תאריך', visible: true},
@@ -5172,14 +5172,14 @@
                 showAddFundForm: false,
 
                 // ═══ Payment Purposes (Global list, shared by all cash registers) ═══
-                newPurposeName: '',
-                newPurposeNotes: '',
-                newPurposeStartDate: '',
-                paymentPurposes: [],
-                purposeEditingId: null,
-                purposeEditingName: '',
-                selectedPurpose: null,
-                showAddPurposeForm: false,
+                newPurposeName: '',
+                newPurposeNotes: '',
+                newPurposeStartDate: '',
+                paymentPurposes: [],
+                purposeEditingId: null,
+                purposeEditingName: '',
+                selectedPurpose: null,
+                showAddPurposeForm: false,
 
                 // Google Drive backup integration
                 // הדבק כאן פעם אחת את ה-Client ID המרכזי שלך (xxxx.apps.googleusercontent.com) - כל בתי הכנסת ישתמשו בו בלחיצה אחת
@@ -5203,23 +5203,26 @@
                 driveAutoFailed: false, // Automatic sign-in to Drive failed – only then is the connection reminder displayed.
                 // Drive connection reminder on the homepage: Time (ms) until the box is hidden (saved on this device only)
                 driveBannerHiddenUntil: (() => {try {return Number(localStorage.getItem('synagogue_drive_banner_hidden_until')) || 0;} catch (e) {return 0;} })(),
-                googleDriveAccessToken: '',
-                googleDriveBackingUp: false,
-                googleDriveDownloadingId: '',
-                googleDriveFiles: [],
-                googleDriveLoadingFiles: false,
+                googleDriveAccessToken: '',
+                googleDriveBackingUp: false,
+                googleDriveDownloadingId: '',
+                googleDriveFiles: [],
+                googleDriveLoadingFiles: false,
                 // Overwrite the existing backup file on Drive (default: checked; the selection is saved on this device)
                 googleDriveOverwriteExisting: (() => {try {return localStorage.getItem('synagogue_drive_overwrite') !== '0';} catch (e) {return true;} })(),
                 googleDriveUserEmail: '',
+                saveDriveOverwritePref() {
+                    try { localStorage.setItem('synagogue_drive_overwrite', this.googleDriveOverwriteExisting ? '1' : '0'); } catch (e) { }
+                },
 
                 _gisLoaded: false,
                 googleDriveNeedsClick: false,   // חיבור קיים בחשבון, אך במכשיר הזה נדרשת לחיצה אחת להפעלה
-                _driveAutoTried: false,
-                _driveClientIdUsed: '',
-                _driveNotLinked: false,   // השרת אישר שאין הרשאה קבועה -> הלחיצה הבאה פותחת חלון גוגל מיד (בלי await לפניו)
-                _drivePending: null,
-                _driveTokenExpiry: 0,
-                _driveTokenPromise: null,
+                _driveAutoTried: false,
+                _driveClientIdUsed: '',
+                _driveNotLinked: false,   // השרת אישר שאין הרשאה קבועה -> הלחיצה הבאה פותחת חלון גוגל מיד (בלי await לפניו)
+                _drivePending: null,
+                _driveTokenExpiry: 0,
+                _driveTokenPromise: null,
 
                 // Print sessions
                 printSessions: JSON.parse(localStorage.getItem('synagogue_print_sessions')) || [],
@@ -5547,8 +5550,9 @@
                     return String(v || '').trim().toLowerCase();
                 },
                 isValidNickname(v) {
-                    // אותיות באנגלית וספרות בלבד, בלי רווחים (הנרמול לאותיות קטנות נעשה קודם)
-                    return /^[a-z0-9]+$/.test(this.normalizeNickname(v));
+                        // מאפשר אותיות באנגלית, ספרות, קו תחתון (_) ומקף (-),
+                        // ונקודה (.) רק כמפריד פנימי (לא בהתחלה, לא בסוף ולא ברצף)
+                        return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(this.normalizeNickname(v));
                 },
                 isNicknameTaken(nick, exceptId = null) {
                     const n = this.normalizeNickname(nick);
@@ -5566,7 +5570,7 @@
                 applyNickname(target, raw) {
                     const nick = this.normalizeNickname(raw);
                     if (!this.isValidNickname(nick)) {
-                        Swal.fire('שגיאה', 'הכינוי חייב להכיל אותיות באנגלית או ספרות בלבד, ללא רווחים', 'error');
+                        Swal.fire('שגיאה', 'הכינוי חובה, ויכול להכיל אותיות באנגלית, ספרות ,נקודה, קו חוצה (-) , קו תחתון (_) בלבד, ללא רווחים', 'error');
                         return false;
                     }
                     if (this.isNicknameTaken(nick, target.memberUniqueId)) {
@@ -6490,7 +6494,7 @@
                     const memberUniqueId = this.generateMemberUniqueId();
                     const nickname = String(_nickname || '').trim().toLowerCase();
                     if (!this.isValidNickname(nickname)) {
-                        Swal.fire('שגיאה', 'הכינוי חובה, ויכול להכיל אותיות באנגלית וספרות בלבד, ללא רווחים', 'error');
+                        Swal.fire('שגיאה', 'הכינוי חובה, ויכול להכיל אותיות באנגלית, ספרות,נקודה, קו חוצה (-) , קו תחתון (_) בלבד, ללא רווחים', 'error');
                         return false;
                     }
                     const nm = {memberUniqueId, name: _name, nickname, phone: _phone || ''};
@@ -6530,7 +6534,7 @@
                         // בדיקה רק אם הכינוי השתנה: מתפלל ישן עם כינוי בעברית/רווח לא ייחסם בעריכת שדות אחרים
                         const nickChanged = nick !== (this.members[idx].nickname || '').trim();
                         if (nickChanged && !this.isValidNickname(nick)) {
-                            Swal.fire('שגיאה', 'הכינוי חובה, ויכול להכיל אותיות באנגלית וספרות בלבד, ללא רווחים', 'error'); return;
+                            Swal.fire('שגיאה', 'הכינוי חובה, ויכול להכיל אותיות באנגלית, ספרות,נקודה, קו חוצה (-) , קו תחתון (_) בלבד, ללא רווחים', 'error'); return;
                         }
                         // memberUniqueId NEVER changes — preserve original
                         const preserved = {...this.editingMember, memberUniqueId: this.members[idx].memberUniqueId};
