@@ -1120,6 +1120,11 @@
             display: none;
         }
 
+        /* כפתור איפוס DEMO: בכותרת בדסקטופ, ובתפריט הצד במסך קטן */
+        .demo-reset-sidebar {
+            display: none;
+        }
+
         @media (max-width: 992px) {
             .sidebar {
                 background-color: var(--sidebar-bg) !important;
@@ -1165,6 +1170,15 @@
             /* Show quick actions in sidebar on mobile (<992px) */
             .sidebar-quick-actions {
                 display: flex !important;
+            }
+
+            /* DEMO reset: hide from header on mobile, show in sidebar above logout */
+            .demo-reset-header {
+                display: none;
+            }
+
+            .demo-reset-sidebar {
+                display: flex;
             }
         }
 
@@ -2605,8 +2619,14 @@
                         <span class="d-none d-sm-inline">שחזור מהיר</span>
                     </button>
                 </div>
-                <input class="d-none" type="file" id="quickRestoreFileInput" accept=".json,.xlsx,.xls,.txt,.csv"
+                <input class="d-none" type="file" id="quickRestoreFileInput" accept=".json,.zip,.xlsx,.xls,.txt,.csv"
                     @change="restoreFullBackup('quickRestoreFileInput')">
+
+                <button class="theme-toggle demo-reset-header" x-show="window.IS_DEMO" @click="resetDemoData()"
+                    title="איפוס נתוני ההדגמה לנתוני ברירת המחדל">
+                    <i class="fas fa-rotate-left"></i>
+                    <span class="d-none d-sm-inline">איפוס הדגמה</span>
+                </button>
 
                 <button class="theme-toggle" @click="toggleDarkMode()">
                     <i class="fas" :class="darkMode ? 'fa-sun' : 'fa-moon'"></i>
@@ -2776,6 +2796,10 @@
                 <button @click="navigate('dblog'); mobileMenuOpen = false" class="sidebar-btn"
                     data-tooltip="יומן פעולות DB" :class="{ active: view === 'dblog' }">
                     <i class="fas fa-database"></i> <span>יומן נתונים</span>
+                </button>
+                <button @click="resetDemoData(); mobileMenuOpen = false" class="sidebar-btn demo-reset-sidebar"
+                    x-show="window.IS_DEMO" title="איפוס נתוני ההדגמה לנתוני ברירת המחדל">
+                    <i class="fas fa-rotate-left"></i> <span>איפוס הדגמה</span>
                 </button>
                 <button @click="logout()" class="sidebar-btn mt-2 text-danger border-danger">
                     <i class="fas fa-sign-out-alt"></i> <span>יציאה</span>
@@ -4112,6 +4136,8 @@
                         <div class="mt-3 d-flex gap-2 flex-wrap mb-3">
                             <button @click="previewBackup('json')" class="btn btn-outline-primary btn-sm"><i
                                     class="fas fa-file-code me-1"></i>גיבוי JSON</button>
+                            <button @click="exportFullBackup('zip')" class="btn btn-outline-primary btn-sm"><i
+                                    class="fas fa-file-archive me-1"></i>גיבוי ZIP</button>
                             <button @click="previewBackup('batch')" class="btn btn-outline-secondary btn-sm"><i
                                     class="fas fa-file-alt me-1"></i>גיבוי Batch (txt)</button>
                             <button @click="exportFullBackup('excel')" class="btn btn-outline-success btn-sm"><i
@@ -4306,7 +4332,7 @@
                             </div>
                             <div class="d-flex gap-2 flex-wrap align-items-center">
                                 <input type="file" id="restoreFileInput" class="form-control form-control-sm mw-field"
-                                    accept=".json,.xlsx,.xls,.txt,.csv">
+                                    accept=".json,.zip,.xlsx,.xls,.txt,.csv">
                                 <button @click="restoreFullBackup()" class="btn btn-danger btn-sm"><i
                                         class="fas fa-undo me-1"></i>שחזר מקובץ</button>
                             </div>
@@ -5539,7 +5565,7 @@
                         folderId: '',
                         folderName: 'גיבויי בית הכנסת'
                     },
-                    fieldAliases: { commitDetails: 'field_1778961120183' },
+                    fieldAliases: { commitDetails: 'commDetails' },
                     commitmentColumns: [
                         { columnId: 'ob_date', title: 'תאריך', field: 'commitmentDate', type: 'date', fixed: true },
                         { columnId: 'ob_purpose', title: 'מטרת תשלום', field: 'purpose', type: 'list', options: 'תרומה שנתית,תרומה חודשית,עליה לתורה,הנצחה,אחר', fixed: true },
@@ -6669,6 +6695,25 @@
                     this.matchedWorshippers = [];
                 },
 
+                // ===== DEMO MODE: איפוס נתוני ההדגמה לנתוני ברירת המחדל (בלי לגעת ב-Firestore) =====
+                async resetDemoData() {
+                    if (!window.IS_DEMO) return;
+                    const result = await Swal.fire({
+                        title: 'לאפס את נתוני ההדגמה?',
+                        text: 'כל השינויים והגיבוי שנטען במצב הדגמה יימחקו, והנתונים יחזרו למצב המקורי',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonText: 'כן, אפס',
+                        cancelButtonText: 'ביטול',
+                        confirmButtonColor: '#dc3545'
+                    });
+                    if (!result.isConfirmed) return;
+                    localStorage.removeItem(DEMO_KEY);
+                    localStorage.removeItem(DEMO_EXPIRY_KEY);
+                    location.reload();
+                },
+                // ===== END DEMO MODE =====
+
                 toggleDarkMode() {
                     this.darkMode = !this.darkMode;
                     localStorage.setItem('synagogue_dark_mode', this.darkMode);
@@ -7221,8 +7266,25 @@
                 saveMembersData() {
                     return this._saveToFirestore('members', { list: this.members });
                 },
-                saveTransactionsData() {
-                    return this._saveToFirestore('transactions', { list: this.transactions });
+                async saveTransactionsData() {
+                    if (window.IS_DEMO || !window.db || !window.fsMethods || !window.auth || !window.auth.currentUser)
+                        return this._saveToFirestore('transactions', { list: this.transactions });
+                    if (!this._loadedDocs || !this._loadedDocs.transactions) {
+                        this._logDb('error', 'שמירה נחסמה: transactions (הנתונים עדיין לא נטענו מהמסד)');
+                        return;
+                    }
+                    try {
+                        const uid = window.auth.currentUser.uid;
+                        const { doc, setDoc } = window.fsMethods;
+                        const groups = this.splitByYear(this.transactions);
+                        const years = Object.keys(groups).sort();
+                        await Promise.all(years.map(y => setDoc(doc(window.db, 'users', uid, 'data', 'tx_' + y), { list: groups[y] })));
+                        await setDoc(doc(window.db, 'users', uid, 'data', 'transactions'), { years, format: 2 });
+                        this._logDb('ok', `שמירה: תנועות (${years.length} קבצים, ${this.transactions.length} רשומות)`);
+                    } catch (e) {
+                        this._logDb('error', `שגיאת שמירה: transactions — ${e.message || e}`);
+                        Swal.fire({ icon: 'error', title: 'השמירה נכשלה', text: 'השינוי לא נשמר בבסיס הנתונים. בדוק את החיבור ונסה שוב.', toast: true, position: 'bottom-end', showConfirmButton: false, timer: 6000 });
+                    }
                 },
                 // Firestore rejects undefined values — recursively replace with ''
                 sanitize(val) {
@@ -7234,6 +7296,96 @@
                         return out;
                     }
                     return val;
+                },
+
+                // ═══ אחסון תנועות: בלי שדות ריקים/טכניים, שם שדה קצר, מפוצל לפי שנה ═══
+                backupMeta(date) {
+                    return { members: this.members, config: this.config, funds: this.funds, paymentPurposes: this.paymentPurposes, exportDate: date };
+                },
+                backupObject(date) {
+                    return { ...this.backupMeta(date), transactions: this.transactions.map(t => this.packTx(t)) };
+                },
+                // מיגרציה של שם השדה הישן (פרטי התחייבות) בקונפיג; מחזירה true אם הייתה שינוי
+                migrateLegacyFields() {
+                    let changed = false;
+                    const fa = this.config.fieldAliases;
+                    if (fa && fa.commitDetails === 'field_1778961120183') { fa.commitDetails = 'commDetails'; changed = true; }
+                    ['commitmentColumns', 'paymentColumns', 'movementColumns'].forEach(k => (this.config[k] || []).forEach(c => {
+                        if (c.field === 'field_1778961120183') { c.field = 'commDetails'; changed = true; }
+                    }));
+                    return changed;
+                },
+                // שחזור משותף לגיבוי מקובץ ולגיבוי מהדרייב
+                async applyBackup(backup) {
+                    const saves = [];
+                    if (backup.members) { this.members = backup.members; saves.push(this.saveMembersData()); }
+                    if (backup.transactions) { this.transactions = backup.transactions.map(t => this.unpackTx(t)); saves.push(this.saveTransactionsData()); }
+                    if (backup.config) {
+                        this.config = { ...backup.config, googleDrive: this.config.googleDrive };
+                        if (!this.config.googleDrive) this.config.googleDrive = { clientId: '', folderId: '', folderName: 'גיבויי בית הכנסת' };
+                        this.migrateLegacyFields();
+                        saves.push(this.saveConfigData());
+                    }
+                    if (backup.funds) { this.funds = backup.funds; saves.push(this.saveFunds()); }
+                    if (backup.paymentPurposes) { this.paymentPurposes = backup.paymentPurposes; saves.push(this.savePaymentPurposes()); }
+                    await Promise.all(saves); // ממתינים לכתיבה בפועל ל-Firestore
+                    this.recordRestoreEvent();
+                    this.extractAvailablePurposes();
+                    this.renderTable();
+                },
+                packTx(t) {
+                    const drop = ['edit_btn', 'delete', 'mov_edit', 'mov_delete', 'mov_goto', '_orphan', 'name'];
+                    const out = {};
+                    for (const [k, v] of Object.entries(t)) {
+                        if (k === 'nickname') { out.nickname = v ?? ''; continue; } // כינוי נשמר תמיד
+                        if (drop.includes(k) || v === '' || v === null || v === undefined) continue;
+                        out[k === 'field_1778961120183' ? 'commDetails' : k] = v;
+                    }
+                    if (!('nickname' in out)) out.nickname = '';
+                    return out;
+                },
+                unpackTx(t) {
+                    if ('field_1778961120183' in t) { t.commDetails = t.field_1778961120183; delete t.field_1778961120183; }
+                    if (!t.name) { const m = this.members.find(x => x.memberUniqueId === t.memberId); t.name = m ? m.name : ''; }
+                    return t;
+                },
+                splitByYear(list) {
+                    const groups = {};
+                    for (const t of list) {
+                        const y = String(t.commitmentDate || t.paymentDate || '').slice(0, 4) || 'unknown';
+                        (groups[y] ||= []).push(this.packTx(t));
+                    }
+                    return groups;
+                },
+                async _loadTransactionsChunked(uid) {
+                    const { doc, getDoc } = window.fsMethods;
+                    const idx = await getDoc(doc(window.db, 'users', uid, 'data', 'transactions'));
+                    if (!idx.exists()) return [];
+                    const d = idx.data();
+                    if (!d.years) { this._migrateTx = true; return d.list || []; } // פורמט ישן: יישמר מחדש כמפוצל
+                    const parts = await Promise.all(d.years.map(y => getDoc(doc(window.db, 'users', uid, 'data', 'tx_' + y))));
+                    return parts.flatMap(p => (p.exists() ? (p.data().list || []) : []));
+                },
+                async buildBackupZip(date) {
+                    const zip = new JSZip();
+                    const groups = this.splitByYear(this.transactions);
+                    zip.file('manifest.json', JSON.stringify({ ...this.backupMeta(date), format: 2, transactionFiles: Object.keys(groups).sort() }));
+                    for (const [y, list] of Object.entries(groups)) zip.file(`transactions_${y}.json`, JSON.stringify(list));
+                    return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 9 } });
+                },
+                async downloadBackupZip(date) {
+                    this._downloadFile(await this.buildBackupZip(date), `betkneset_backup_${date}.zip`, 'application/zip');
+                },
+                async readBackupFile(file) {
+                    if (/\.zip$/i.test(file.name)) {
+                        const zip = await JSZip.loadAsync(file);
+                        const manifest = JSON.parse(await zip.file('manifest.json').async('string'));
+                        const transactions = [];
+                        for (const name of Object.keys(zip.files).filter(n => /^transactions_.*\.json$/.test(n)))
+                            transactions.push(...JSON.parse(await zip.files[name].async('string')));
+                        return { ...manifest, transactions };
+                    }
+                    return JSON.parse(await file.text()); // גיבוי JSON (ישן או רגיל)
                 },
 
                 _logDb(status, msg) {
@@ -7322,7 +7474,7 @@
                         // This prevents a single non-critical failure from discarding all loaded data
                         const results = await Promise.allSettled([
                             window.fsMethods.getDoc(window.fsMethods.doc(window.db, 'users', uid, 'data', 'members')),
-                            window.fsMethods.getDoc(window.fsMethods.doc(window.db, 'users', uid, 'data', 'transactions')),
+                            this._loadTransactionsChunked(uid),
                             window.fsMethods.getDoc(window.fsMethods.doc(window.db, 'users', uid, 'data', 'config')),
                             window.fsMethods.getDoc(window.fsMethods.doc(window.db, 'users', uid, 'data', 'funds')),
                             window.fsMethods.getDoc(window.fsMethods.doc(window.db, 'users', uid, 'data', 'paymentPurposes')),
@@ -7344,8 +7496,8 @@
                         }
 
                         // Process transactions data if successfully fetched
-                        if (txRes.status === 'fulfilled' && txRes.value.exists()) {
-                            this.transactions = txRes.value.data().list || [];
+                        if (txRes.status === 'fulfilled') {
+                            this.transactions = txRes.value.map(t => this.unpackTx(t));
                         } else if (txRes.status === 'rejected') {
                             console.warn("Failed to fetch transactions:", txRes.reason);
                         }
@@ -7356,6 +7508,10 @@
                             this.config = { ...this.config, ...configRes.value.data() };
                             this.$nextTick(() => { setTimeout(() => { this._suppressConfigSave = false; }, 50); });
                         }
+
+                        // מיגרציה חד-פעמית: שם שדה ישן של פרטי התחייבות, ופורמט תנועות ישן
+                        if (this.migrateLegacyFields()) this.saveConfigData();
+                        if (this._migrateTx) { this._migrateTx = false; this.saveTransactionsData(); }
 
                         // Process funds data if successfully fetched
                         if (fundsRes.status === 'fulfilled' && fundsRes.value.exists()) {
@@ -7495,12 +7651,7 @@
                 previewBackup(format) {
                     const date = this.getTodayDate();
                     if (format === 'json') {
-                        const txsWithNames = this.transactions.map(t => {
-                            const member = this.members.find(m => m.memberUniqueId === t.memberId);
-                            return { ...t, name: member ? member.name : '', nickname: member ? member.nickname : '' };
-                        });
-                        const backup = { members: this.members, transactions: txsWithNames, config: this.config, funds: this.funds, paymentPurposes: this.paymentPurposes, exportDate: date };
-                        this.backupPreviewText = JSON.stringify(backup, null, 2);
+                        this.backupPreviewText = JSON.stringify(this.backupObject(date), null, 2);
                         this.backupPreviewFilename = `backup_${date}.json`;
                     } else if (format === 'batch') {
                         this.backupPreviewText = this._toBatchText(this.transactions);
@@ -9100,14 +9251,9 @@
                     const date = this.getTodayDate();
                     const filename = 'betkneset_backup_' + date;
                     console.log(filename);
-                    if (format === 'json') {
-                        const txsWithNames = this.transactions.map(t => {
-                            const member = this.members.find(m => m.memberUniqueId === t.memberId);
-                            return { ...t, name: member ? member.name : '', nickname: member ? member.nickname : '' };
-                        });
-                        const backup = { members: this.members, transactions: txsWithNames, config: this.config, funds: this.funds, paymentPurposes: this.paymentPurposes, exportDate: date };
-                        this._downloadFile(JSON.stringify(backup, null, 2), `${filename}.json`, 'application/json');
-                        this.recordBackupEvent(`${filename}.json`);
+                    if (format === 'zip') {
+                        this.downloadBackupZip(date);
+                        this.recordBackupEvent(`betkneset_backup_${date}.zip`);
                     } else if (format === 'excel') {
                         const wb = XLSX.utils.book_new();
                         const membersWs = XLSX.utils.json_to_sheet(this.members);
@@ -9157,34 +9303,19 @@
                     });
                     if (!result.isConfirmed) return;
                     const file = fileInput.files[0];
-                    const reader = new FileReader();
-                    reader.onload = async (e) => {
+                    (async () => {
                         try {
-                            const backup = JSON.parse(e.target.result);
+                            const backup = await this.readBackupFile(file);
                             Swal.fire({ title: 'משחזר ושומר בבסיס הנתונים...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-                            const saves = [];
-                            if (backup.members) { this.members = backup.members; saves.push(this.saveMembersData()); }
-                            if (backup.transactions) { this.transactions = backup.transactions; saves.push(this.saveTransactionsData()); }
-                            if (backup.config) { this.config = { ...backup.config, googleDrive: this.config.googleDrive }; if (!this.config.googleDrive) this.config.googleDrive = { clientId: '', folderId: '', folderName: 'גיבויי בית הכנסת' }; saves.push(this.saveConfigData()); }
-                            if (backup.funds) { this.funds = backup.funds; saves.push(this.saveFunds()); }
-                            if (backup.paymentPurposes) { this.paymentPurposes = backup.paymentPurposes; saves.push(this.savePaymentPurposes()); }
-
-                            // ממתינים בפועל לכתיבה ל-Firestore — כך שהשחזור מוודא שהנתונים
-                            // בבסיס הנתונים עצמו הוחלפו, ולא רק התצוגה המקומית באתר.
-                            await Promise.all(saves);
-
-                            this.recordRestoreEvent();
-                            this.extractAvailablePurposes();
-                            this.renderTable();
+                            await this.applyBackup(backup);
 
                             Swal.fire({ icon: 'success', title: 'שחזור הושלם ונשמר בבסיס הנתונים!', text: `${(backup.members || []).length} מתפללים, ${(backup.transactions || []).length} תנועות`, timer: 3000 });
                             fileInput.value = '';
                         } catch (err) {
                             Swal.fire('שגיאה', 'קובץ לא תקין: ' + err.message, 'error');
                         }
-                    };
-                    reader.readAsText(file);
+                    })();
                 },
 
                 importFromJson() {
@@ -9195,7 +9326,7 @@
                     reader.onload = (e) => {
                         try {
                             const data = JSON.parse(e.target.result);
-                            const txsToImport = data.transactions || data;
+                            const txsToImport = (data.transactions || data).map(t => this.unpackTx(t));
                             let addedTx = 0, addedMem = 0;
                             // Import members if present
                             (data.members || []).forEach(m => {
@@ -9646,13 +9777,7 @@
                 // ═══════════════════════ Google Drive Backup Integration ═══════════════════════
                 // בונה את תוכן הגיבוי (JSON) כמחרוזת - בשימוש גם לייצוא רגיל וגם לגיבוי לדרייב
                 _buildBackupJsonString() {
-                    const date = this.getTodayDate();
-                    const txsWithNames = this.transactions.map(t => {
-                        const member = this.members.find(m => m.memberUniqueId === t.memberId);
-                        return { ...t, name: member ? member.name : '', nickname: member ? member.nickname : '' };
-                    });
-                    const backup = { members: this.members, transactions: txsWithNames, config: this.config, funds: this.funds, paymentPurposes: this.paymentPurposes, exportDate: date };
-                    return JSON.stringify(backup, null, 2);
+                    return JSON.stringify(this.backupObject(this.getTodayDate()));
                 },
 
                 _loadGoogleIdentityScript() {
@@ -10046,16 +10171,7 @@
                         Swal.fire({ title: 'משחזר ושומר בבסיס הנתונים...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
                         const content = await this._driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
                         const backup = typeof content === 'string' ? JSON.parse(content) : content;
-                        const saves = [];
-                        if (backup.members) { this.members = backup.members; saves.push(this.saveMembersData()); }
-                        if (backup.transactions) { this.transactions = backup.transactions; saves.push(this.saveTransactionsData()); }
-                        if (backup.config) { this.config = { ...backup.config, googleDrive: this.config.googleDrive }; if (!this.config.googleDrive) this.config.googleDrive = { clientId: '', folderId: '', folderName: 'גיבויי בית הכנסת' }; saves.push(this.saveConfigData()); }
-                        if (backup.funds) { this.funds = backup.funds; saves.push(this.saveFunds()); }
-                        if (backup.paymentPurposes) { this.paymentPurposes = backup.paymentPurposes; saves.push(this.savePaymentPurposes()); }
-                        await Promise.all(saves);
-                        this.recordRestoreEvent();
-                        this.extractAvailablePurposes();
-                        this.renderTable();
+                        await this.applyBackup(backup);
                         Swal.fire({ icon: 'success', title: 'שחזור הושלם ונשמר בבסיס הנתונים!', text: `${(backup.members || []).length} מתפללים, ${(backup.transactions || []).length} תנועות`, timer: 3000 });
                     } catch (err) {
                         Swal.fire('שגיאה בשחזור', err.message || 'קובץ לא תקין', 'error');
@@ -11067,4 +11183,5 @@
         // ===== END DEMO MODE =====
     </script>
 </body>
+
 </html>
