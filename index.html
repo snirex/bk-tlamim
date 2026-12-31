@@ -15,7 +15,7 @@
     * addNewEntry - add toggle wether to jump to search mitpalel right after 'adding entry'
     * 21.10.26 - add function to log mitpalel login erros: logErrorToFirestore
     * fix - don't show funds in report page
-    * 31.12.26 - worshipper login: SMS OTP via InforU (sendOtp / verifyOtp) replaces Firebase Phone Auth - https://claude.ai/chat/1e4da3b6-8cba-3a79-a019-e890987a0ea2
+    * 31.12.26 - worshipper login: SMS OTP via InforU (sendOtp / verifyOtp) replaces Firebase Phone Auth
     -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -5759,11 +5759,14 @@
                         if (window.auth && window.fsMethods) {
                             window.fsMethods.onAuthStateChanged(window.auth, async (user) => {
                                 this.authResolved = true;
-                                // חשבון מתפלל (Phone Auth) - יש לו phoneNumber ואין לו email.
+                                // חשבון מתפלל (OTP דרך השרת) - נכנס עם custom token שיש בו claim worshipperPhone ואין לו email.
                                 // אלה נתוני מתפלל בלבד, נטענים דרך getMemberData/listMyMembers
                                 // (ראה verifyOtpCode/selectWorshipperAccount) ולא דרך _loadFromFirestore,
                                 // ואסור שחשבון כזה ייכנס למצב מנהל (isLoggedIn).
-                                if (user && user.phoneNumber && !user.email) {
+                                const _claims = user && !user.email
+                                    ? ((await user.getIdTokenResult().catch(() => ({ claims: {} }))).claims || {})
+                                    : {};
+                                if (user && !user.email && _claims.worshipperPhone) {
                                     this.isLoggedIn = false;
                                     // מתפלל שכבר נכנס במכשיר הזה (ההתחברות נשמרת בדפדפן) - נכנסים אוטומטית בלי קוד SMS
                                     if (!this.worshipperMode && !this._verifying) this.restoreWorshipperSession();
@@ -11018,7 +11021,7 @@
     <script type="module">
         // Importing the necessary libraries from Google servers
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
-        import { initializeFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+        import { initializeFirestore, doc, setDoc, getDoc, collection, addDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
         import {
             getAuth, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, onAuthStateChanged, signOut,
             signInWithPhoneNumber, RecaptchaVerifier, PhoneAuthProvider, linkWithCredential, unlink,
@@ -11052,7 +11055,7 @@
             window.auth = auth;
             window.functions = functions;
             window.fsMethods = {
-                doc, setDoc, getDoc, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, onAuthStateChanged, signOut,
+                doc, setDoc, getDoc, collection, addDoc, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, onAuthStateChanged, signOut,
                 signInWithPhoneNumber, RecaptchaVerifier, httpsCallable, PhoneAuthProvider, linkWithCredential, unlink,
                 EmailAuthProvider, reauthenticateWithCredential, updatePassword
             };
