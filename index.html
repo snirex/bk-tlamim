@@ -15,6 +15,7 @@
     * addNewEntry - add toggle wether to jump to search mitpalel right after 'adding entry'
     * 21.10.26 - add function to log mitpalel login erros: logErrorToFirestore
     * fix - don't show funds in report page
+    * 31.12.26 - worshipper login: SMS OTP via InforU (sendOtp / verifyOtp) replaces Firebase Phone Auth - https://claude.ai/chat/1e4da3b6-8cba-3a79-a019-e890987a0ea2
     -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2330,7 +2331,6 @@
                                 @focus="$event.target.select()" id="worshipperPhoneInput"
                                 @keydown.enter="sendOtpCode()">
 
-                            <div id="recaptcha-container"></div>
                             <button @click="sendOtpCode()"
                                 class="btn-primary-custom w-100 justify-content-center mt-2 inp-lg">
                                 <i class="fas fa-paper-plane"></i> שלח קוד אימות
@@ -5283,7 +5283,6 @@
                 worshipperPhone: '',
                 otpCode: '',
                 otpResendIn: 0,
-                confirmationResult: null,
                 matchedWorshippers: [], // [{memberUniqueId, name, nickname}]
                 showWorshipperExport: false, exportMenu: { open: false, pdf: null, excel: null, image: null, print: null }, // חלון הייצוא של המתפלל
                 worshipperMode: false, // true once a worshipper is viewing their own data
@@ -6133,7 +6132,7 @@
 
 
                 // ═══════════════════════════════════════════════════════════════
-                // כניסת מתפלל - Firebase Phone Auth (OTP ב-SMS)
+                // כניסת מתפלל - OTP ב-SMS דרך InforU (sendOtp / verifyOtp בשרת)
                 // ═══════════════════════════════════════════════════════════════
 
                 // נרמול מספר טלפון לפורמט בינלאומי E.164 (0501234567 -> +972501234567)
@@ -6176,8 +6175,9 @@
                 },
 
                 async sendOtpCode() {
-                    // בדיקה שהוקלד מספר טלפון
-                    if (!this.worshipperPhone) {
+                    // בדיקה שהוקלד מספר טלפון נייד תקין
+                    const digits = String(this.worshipperPhone || '').replace(/\D/g, '');
+                    if (!digits) {
                         Swal.fire({
                             icon: 'warning',
                             title: 'נא להזין מספר טלפון',
@@ -6185,10 +6185,7 @@
                         });
                         return;
                     }
-
-                    // המרת מספר הטלפון לפורמט E.164 בינלאומי
-                    const phoneFormatted = this.formatPhoneE164(this.worshipperPhone);
-                    if (!phoneFormatted) {
+                    if (!/^05\d{8}$/.test(digits)) {
                         Swal.fire({
                             icon: 'error',
                             title: 'מספר טלפון לא תקין',
@@ -6198,7 +6195,6 @@
                         return;
                     }
 
-                    // הצגת דיאלוג טעינה
                     Swal.fire({
                         title: 'שולח קוד אימות...',
                         text: 'אנא המתן להודעת SMS',
@@ -6207,24 +6203,10 @@
                     });
 
                     try {
-                        // איתחול reCAPTCHA בלתי נראה במידה ועדיין לא אותחל
-                        if (!window.recaptchaVerifier) {
-                            window.recaptchaVerifier = new window.fsMethods.RecaptchaVerifier(
-                                window.auth,
-                                'recaptcha-container',
-                                { 'size': 'invisible' }
-                            );
-                        }
+                        // שליחת קוד ה-SMS דרך השרת (InforU). השרת שולח SMS רק למספר שמשויך למתפלל
+                        const sendOtp = window.fsMethods.httpsCallable(window.functions, 'sendOtp');
+                        await sendOtp({ phone: this.worshipperPhone });
 
-                        // שליחת קוד ה-SMS דרך Firebase Phone Auth
-                        const confirmation = await window.fsMethods.signInWithPhoneNumber(
-                            window.auth,
-                            phoneFormatted,
-                            window.recaptchaVerifier
-                        );
-
-                        // הצלחה בשליחה - שמירת תוצאת האימות ומעבר לשלב הזנת הקוד
-                        this.confirmationResult = confirmation;
                         Swal.close();
                         this.authStep = 'code';
                         this.otpCode = '';
@@ -6234,26 +6216,15 @@
                         setTimeout(() => this.focusOtpInput(), 100);
 
                     } catch (err) {
-                        console.error('sendOtpCode error:', err);
+                        console.error('sendOtp error:', err.code, err.message);
                         Swal.close();
 
-                        // 🟢 תיעוד אוטומטי ב-Firestore של כל הפרטים על המתפלל והשגיאה
-                        this.logErrorToFirestore('PHONE_AUTH_SEND_SMS', err, {
-                            inputPhone: this.worshipperPhone,   // מספר הטלפון כפי שהקליד המתפלל
-                            formattedPhone: phoneFormatted      // המספר בפורמט הבינלאומי שנשלח ל-Firebase
-                        });
+                        this.logErrorToFirestore('OTP_SEND_SMS', err, { inputPhone: this.worshipperPhone });
 
-                        // איפוס reCAPTCHA כדי שניסיון חוזר יתחיל מנקי
-                        try { window.recaptchaVerifier && window.recaptchaVerifier.clear(); } catch (e) { }
-                        window.recaptchaVerifier = null;
-
-                        // הצגת הודעה ידידותית למתפלל
                         Swal.fire({
                             icon: 'error',
                             title: 'שגיאה בשליחת קוד אימות',
-                            text: err.code === 'auth/too-many-requests' ? 'נשלחו יותר מדי בקשות. נסה שוב מאוחר יותר.'
-                                : err.code === 'auth/invalid-phone-number' ? 'מספר הטלפון אינו תקין.'
-                                    : 'אירעה שגיאה בחיבור. הדיווח הועבר אוטומטית לבדיקה.',
+                            text: err.message || 'אירעה שגיאה בחיבור. נסה שוב.',
                             confirmButtonText: 'אישור'
                         });
                     }
@@ -6327,11 +6298,6 @@
                 },
 
                 async _verifyOtpCodeImpl() {
-                    if (!this.confirmationResult) {
-                        Swal.fire('פג תוקף הקוד', 'יש לבקש קוד חדש', 'warning');
-                        this.authStep = 'phone';
-                        return;
-                    }
                     if (!this.otpCode || this.otpCode.length !== 6) {
                         Swal.fire('שגיאה', 'נא להזין קוד אימות בן 6 ספרות', 'error');
                         return;
@@ -6339,25 +6305,19 @@
 
                     this.stopWebOtp();
 
-                    // שלב א': אימות הקוד מול Firebase Auth
+                    // שלב א': אימות הקוד מול השרת, ואז כניסה עם custom token שהשרת הנפיק
                     Swal.fire({ title: 'מאמת קוד...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
                     try {
-                        await this.confirmationResult.confirm(this.otpCode);
+                        const verifyOtp = window.fsMethods.httpsCallable(window.functions, 'verifyOtp');
+                        const res = await verifyOtp({ phone: this.worshipperPhone, code: this.otpCode });
+                        await window.fsMethods.signInWithCustomToken(window.auth, res.data.token);
                     } catch (err) {
-                        console.error('confirm() error:', err.code, err.message);
-                        this.logErrorToFirestore('PHONE_AUTH_VERIFY_CODE', err, { inputPhone: this.worshipperPhone });
+                        console.error('verifyOtp error:', err.code, err.message);
+                        this.logErrorToFirestore('OTP_VERIFY', err, { inputPhone: this.worshipperPhone });
                         Swal.close();
                         this.otpCode = '';
                         this._lastAutoOtp = '';
-                        Swal.fire('שגיאה', 'קוד אימות שגוי או שפג תוקפו, נסה שוב', 'error');
-                        return;
-                    }
-
-                    // אם למספר הטלפון הזה כבר מקושר חשבון מנהל (יש email על החשבון
-                    // שהתחבר), זו לא כניסת מתפלל - onAuthStateChanged כבר יטען את חשבון
-                    // המנהל המלא בעצמו, אין צורך בכלום מכאן ואילך.
-                    if (window.auth.currentUser && window.auth.currentUser.email) {
-                        Swal.close();
+                        Swal.fire('שגיאה', err.message || 'קוד אימות שגוי או שפג תוקפו, נסה שוב', 'error');
                         return;
                     }
 
@@ -11060,7 +11020,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
         import { initializeFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
         import {
-            getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut,
+            getAuth, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, onAuthStateChanged, signOut,
             signInWithPhoneNumber, RecaptchaVerifier, PhoneAuthProvider, linkWithCredential, unlink,
             EmailAuthProvider, reauthenticateWithCredential, updatePassword
         } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
@@ -11092,7 +11052,7 @@
             window.auth = auth;
             window.functions = functions;
             window.fsMethods = {
-                doc, setDoc, getDoc, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut,
+                doc, setDoc, getDoc, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, onAuthStateChanged, signOut,
                 signInWithPhoneNumber, RecaptchaVerifier, httpsCallable, PhoneAuthProvider, linkWithCredential, unlink,
                 EmailAuthProvider, reauthenticateWithCredential, updatePassword
             };
@@ -11104,5 +11064,4 @@
         // ===== END DEMO MODE =====
     </script>
 </body>
-
 </html>
